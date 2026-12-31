@@ -1,5 +1,6 @@
 import streamlit as st
 import pandas as pd
+import requests
 import feedparser
 import urllib.parse
 import re
@@ -43,7 +44,8 @@ lgd_df = load_lgd_data()
 # ---------------------------------------------------------
 CLINICAL_KEYWORDS_EN = [
     "heatstroke", "heat stroke", "sunstroke", "heat exhaustion",
-    "hyperthermia", "heat syncope", "dehydration", "heat wave", "heatwave"
+    "hyperthermia", "heat syncope", "dehydration", "heat wave", "heatwave",
+    "scorching heat", "heat alert", "heat advisory"
 ]
 CLINICAL_KEYWORDS_TA = [
     "வெப்ப வாதம்", "வெயில் தாக்கம்", "வெப்பச் சலனம்", "நீர்ச்சத்து குறைபாடு",
@@ -51,7 +53,7 @@ CLINICAL_KEYWORDS_TA = [
 ]
 SEVERITY_TRIGGERS = [
     "death", "died", "dead", "hospitalized", "collapsed", "fainted",
-    "icu", "casualty", "உயிரிழப்பு", "பலி", "மருத்துவமனையில் அனுமதி", "மயங்கி விழுந்த"
+    "icu", "casualty", "toll", "உயிரிழப்பு", "பலி", "மருத்துவமனையில் அனுமதி", "மயங்கி விழுந்த"
 ]
 VULNERABLE_GROUPS = [
     "worker", "laborer", "farmer", "student", "school", "elderly",
@@ -108,58 +110,117 @@ def score_signal(text):
 
     return score, priority, ", ".join(set(clin_hits + sev_hits))
 
-import requests
-
-@st.cache_data(ttl=1800)
-def fetch_ebs_feeds(query_list, start_date_str, end_date_str):
+# ---------------------------------------------------------
+# HYBRID 3-YEAR ARCHIVE (GDELT DOC 2.0) + LIVE RSS FETCHER
+# ---------------------------------------------------------
+@st.cache_data(ttl=3600)
+def fetch_ebs_archive_and_live(start_dt, end_dt, custom_q=""):
     records = []
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
     }
 
-    for q in query_list:
-        # Query Google News RSS with clean search terms (date filtering handled reliably in Python)
-        query_params = urllib.parse.urlencode({
-            "q": q,
-            "hl": "en-IN",
-            "gl": "IN",
-            "ceid": "IN:en"
-        })
-        url = f"https://google.com?{query_params}"
+    # 1. GDELT DOC 2.0 API (Supports exact 3-year historical date ranges back to 2017)
+    gdelt_queries = [
+        '(heatstroke OR "heat stroke" OR sunstroke OR heatwave OR "heat wave") ("Tamil Nadu" OR Chennai OR Madurai OR Coimbatore OR Trichy OR Salem OR Vellore)',
+        '("heat exhaustion" OR hyperthermia OR dehydration) ("Tamil Nadu" OR Chennai) (death OR died OR hospitalized OR school OR worker)'
+    ]
+    if custom_q:
+        gdelt_queries.append(f'({custom_q}) ("Tamil Nadu" OR Chennai)')
 
+    start_gdelt = start_dt.strftime("%Y%m%d000000")
+    end_gdelt = end_dt.strftime("%Y%m%d235959")
+
+    for gq in gdelt_queries:
+        params = {
+            "query": gq,
+            "mode": "ArtList",
+            "maxrecords": "250",
+            "format": "json",
+            "startdatetime": start_gdelt,
+            "enddatetime": end_gdelt,
+            "sourcelang": "english"
+        }
         try:
-            resp = requests.get(url, headers=headers, timeout=12)
-            feed = feedparser.parse(resp.content)
+            resp = requests.get(
+                "https://gdeltproject.org",
+                params=params,
+                headers=headers,
+                timeout=18
+            )
+            if resp.status_code == 200:
+                articles = resp.json().get("articles", [])
+                for art in articles:
+                    title = art.get("title", "").strip()
+                    seendate = art.get("seendate", "")
+                    pub_dt = pd.to_datetime(seendate, format="%Y%m%dT%H%M%SZ", errors="coerce", utc=True)
+                    pub_date_only = pub_dt.tz_convert("Asia/Kolkata").date() if pd.notnull(pub_dt) else None
+
+                    lgd_code, dist_name, lat, lon = map_lgd_entity(title, lgd_df)
+                    score, priority, matched_terms = score_signal(title)
+
+                    if score >= 2 and title:
+                        records.append({
+                            "Published_Date": pub_date_only,
+                            "Year": pub_date_only.year if pub_date_only else None,
+                            "Month": pub_date_only.strftime("%Y-%m") if pub_date_only else "Unknown",
+                            "LGD_Code": lgd_code,
+                            "District": dist_name,
+                            "Priority": priority,
+                            "Signal_Score": score,
+                            "Headline": title,
+                            "Matched_Keywords": matched_terms,
+                            "Source": art.get("domain", "GDELT Media Archive"),
+                            "URL": art.get("url", ""),
+                            "lat": lat,
+                            "lon": lon
+                        })
         except Exception:
-            feed = feedparser.parse(url)
+            pass
 
-        for entry in feed.entries[:50]:
-            title = entry.get("title", "")
-            summary = re.sub("<[^<]+?>", "", entry.get("summary", ""))
-            pub_raw = entry.get("published", "")
-            pub_dt = pd.to_datetime(pub_raw, errors="coerce", utc=True)
-            pub_date_only = pub_dt.tz_convert("Asia/Kolkata").date() if pd.notnull(pub_dt) else None
+    # 2. LIVE GOOGLE NEWS RSS SUPPLEMENT (For recent 30-day & Tamil vernacular coverage)
+    if (date.today() - end_dt).days <= 45:
+        rss_queries = [
+            "heatstroke Tamil Nadu",
+            "heatwave Tamil Nadu",
+            "வெயில் தாக்கம் தமிழ்நாடு",
+            "வெப்ப அலை தமிழ்நாடு"
+        ]
+        if custom_q:
+            rss_queries.append(custom_q)
 
-            full_text = f"{title} {summary}"
-            lgd_code, dist_name, lat, lon = map_lgd_entity(full_text, lgd_df)
-            score, priority, matched_terms = score_signal(full_text)
-
-            # Accept any signal with at least 1 clinical/heat keyword match (score >= 2)
-            if score >= 2:
-                records.append({
-                    "Published_Date": pub_date_only,
-                    "Published": pub_raw,
-                    "LGD_Code": lgd_code,
-                    "District": dist_name,
-                    "Priority": priority,
-                    "Signal_Score": score,
-                    "Headline": title,
-                    "Matched_Keywords": matched_terms,
-                    "Source": entry.get("source", {}).get("title", "Media Feed"),
-                    "URL": entry.get("link", ""),
-                    "lat": lat,
-                    "lon": lon
-                })
+        for rq in rss_queries:
+            q_enc = urllib.parse.urlencode({"q": rq, "hl": "en-IN", "gl": "IN", "ceid": "IN:en"})
+            rss_url = f"https://google.com?{q_enc}"
+            try:
+                r_resp = requests.get(rss_url, headers=headers, timeout=10)
+                feed = feedparser.parse(r_resp.content)
+                for entry in feed.entries[:30]:
+                    title = entry.get("title", "").strip()
+                    pub_dt = pd.to_datetime(entry.get("published", ""), errors="coerce", utc=True)
+                    pub_date_only = pub_dt.tz_convert("Asia/Kolkata").date() if pd.notnull(pub_dt) else None
+                    if pub_date_only and (pub_date_only < start_dt or pub_date_only > end_dt):
+                        continue
+                    lgd_code, dist_name, lat, lon = map_lgd_entity(title, lgd_df)
+                    score, priority, matched_terms = score_signal(title)
+                    if score >= 2 and title:
+                        records.append({
+                            "Published_Date": pub_date_only,
+                            "Year": pub_date_only.year if pub_date_only else None,
+                            "Month": pub_date_only.strftime("%Y-%m") if pub_date_only else "Unknown",
+                            "LGD_Code": lgd_code,
+                            "District": dist_name,
+                            "Priority": priority,
+                            "Signal_Score": score,
+                            "Headline": title,
+                            "Matched_Keywords": matched_terms,
+                            "Source": entry.get("source", {}).get("title", "Google News RSS"),
+                            "URL": entry.get("link", ""),
+                            "lat": lat,
+                            "lon": lon
+                        })
+            except Exception:
+                pass
 
     if not records:
         return pd.DataFrame()
@@ -167,21 +228,45 @@ def fetch_ebs_feeds(query_list, start_date_str, end_date_str):
     return df_out.sort_values(by=["Published_Date", "Signal_Score"], ascending=[False, False])
 
 # ---------------------------------------------------------
-# STREAMLIT UI, CALENDAR FILTER & METEOROLOGICAL TRIANGULATION
+# STREAMLIT UI, 3-YEAR CALENDAR & METEOROLOGICAL TRIANGULATION
 # ---------------------------------------------------------
 st.title("🌡️ Tamil Nadu Heat-Related Illness (HRI) EBS Scanner")
-st.caption("Aligned with WHO EIOS, EPIWATCH & NCDC Health Sentinel | Mapped to LGD State Code: 33")
+st.caption("3-Year Archive (2024–2026) + Live Surveillance | WHO EIOS / EPIWATCH / NCDC Health Sentinel | LGD State: 33")
 
 with st.sidebar:
     st.header("⚙️ EBS Scan Parameters")
 
-    # INTERACTIVE CALENDAR DATE RANGE PICKER
+    # QUICK PRESET WINDOWS FOR 3-YEAR SURVEILLANCE
     st.subheader("📅 Surveillance Date Window")
     today = date.today()
-    default_start = today - timedelta(days=30)
+    three_years_ago = today - timedelta(days=3 * 365)
+
+    preset = st.radio(
+        "Quick Window Presets",
+        options=[
+            "Full 3 Years (2024–2026)",
+            "Summer 2026 (Mar–Jun 2026)",
+            "Summer 2025 (Mar–Jun 2025)",
+            "Summer 2024 (Mar–Jun 2024)",
+            "Custom Calendar Range"
+        ],
+        index=0
+    )
+
+    if preset == "Full 3 Years (2024–2026)":
+        default_range = (three_years_ago, today)
+    elif preset == "Summer 2026 (Mar–Jun 2026)":
+        default_range = (date(2026, 3, 1), date(2026, 6, 30))
+    elif preset == "Summer 2025 (Mar–Jun 2025)":
+        default_range = (date(2025, 3, 1), date(2025, 6, 30))
+    elif preset == "Summer 2024 (Mar–Jun 2024)":
+        default_range = (date(2024, 3, 1), date(2024, 6, 30))
+    else:
+        default_range = (date(2026, 5, 1), date(2026, 5, 31))
+
     date_selection = st.date_input(
         "Select Start & End Date",
-        value=(default_start, today),
+        value=default_range,
         min_value=date(2020, 1, 1),
         max_value=today
     )
@@ -192,10 +277,6 @@ with st.sidebar:
         start_dt = end_dt = date_selection[0]
     else:
         start_dt = end_dt = date_selection
-
-    # Google News 'before:' is exclusive, so add +1 day to include end_dt
-    query_start_str = start_dt.strftime("%Y-%m-%d")
-    query_end_str = (end_dt + timedelta(days=1)).strftime("%Y-%m-%d")
 
     district_options = sorted(lgd_df["district_name"].dropna().unique().tolist())
     selected_districts = st.multiselect(
@@ -220,31 +301,21 @@ with st.sidebar:
         ]
     )
     custom_query = st.text_input("Add Custom Boolean Query", value="")
-    if st.button("🔄 Refresh Live EBS Scan", type="primary"):
+    if st.button("🔄 Refresh EBS Scan", type="primary"):
         st.cache_data.clear()
         st.rerun()
 
-default_queries = [
-    "heatstroke Tamil Nadu",
-    "heatwave Tamil Nadu",
-    "sunstroke OR dehydration Tamil Nadu",
-    "வெயில் தாக்கம் தமிழ்நாடு",
-    "வெப்ப அலை தமிழ்நாடு"
-]
-if custom_query:
-    default_queries.append(custom_query)
+with st.spinner(f"Querying 3-year GDELT media archive & live feeds ({start_dt} to {end_dt})..."):
+    signals_df = fetch_ebs_archive_and_live(start_dt, end_dt, custom_query)
 
-with st.spinner(f"Scanning open-source media ({start_dt} to {end_dt}) & cross-checking TN LGD / IMD alerts..."):
-    signals_df = fetch_ebs_feeds(default_queries, query_start_str, query_end_str)
-
-# Cross-tag with IMD GeoServer WFS if imd_overlay.py is present
+# Cross-tag current signals with live IMD GeoServer WFS if imd_overlay.py is present
 if HAS_IMD_MODULE:
     try:
         imd_df = fetch_tn_imd_warnings(lgd_df)
         active_heat = imd_df[imd_df["IMD_Heat_Active"] == True]
         if not active_heat.empty:
             st.error(
-                f"**Active IMD Heat Warnings in Tamil Nadu ({len(active_heat)} Districts):** " +
+                f"**Active Live IMD Heat Warnings in Tamil Nadu ({len(active_heat)} Districts):** " +
                 ", ".join(f"{r['district_name']} [{r['IMD_Alert_Tier']}]" for _, r in active_heat.iterrows())
             )
         if not signals_df.empty:
@@ -262,9 +333,11 @@ if HAS_IMD_MODULE:
             signals_df["IMD_Heat_Status"] = signals_df["IMD_Heat_Status"].fillna("No Heat Code")
 
             def triangulate_priority(row):
-                if row.get("IMD_Heat_Active") and ("ORANGE" in str(row["IMD_Alert_Tier"]) or "RED" in str(row["IMD_Alert_Tier"])):
+                # Apply live IMD escalation only to signals from the last 7 days
+                is_recent = pd.notnull(row["Published_Date"]) and (today - row["Published_Date"]).days <= 7
+                if is_recent and row.get("IMD_Heat_Active") and ("ORANGE" in str(row["IMD_Alert_Tier"]) or "RED" in str(row["IMD_Alert_Tier"])):
                     return "🚨 CRITICAL (IMD Orange/Red + Media Signal)"
-                if row.get("IMD_Heat_Active") and str(row["Priority"]).startswith("MODERATE"):
+                if is_recent and row.get("IMD_Heat_Active") and str(row["Priority"]).startswith("MODERATE"):
                     return "⚠️ ELEVATED (IMD Yellow Heat + Media Signal)"
                 return row["Priority"]
 
@@ -273,12 +346,6 @@ if HAS_IMD_MODULE:
         pass
 
 if not signals_df.empty:
-    # Strict calendar filtering on parsed IST dates
-    signals_df = signals_df[
-        signals_df["Published_Date"].isna() |
-        ((signals_df["Published_Date"] >= start_dt) & (signals_df["Published_Date"] <= end_dt))
-    ]
-
     if selected_districts:
         pattern = "|".join(re.escape(d) for d in selected_districts)
         signals_df = signals_df[signals_df["District"].str.contains(pattern, case=False, na=False)]
@@ -290,23 +357,28 @@ if not signals_df.empty:
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Total HRI Signals", len(signals_df))
     c2.metric(
-        "Critical / Escalated Alerts",
+        "Critical / Mortality Signals",
         len(signals_df[signals_df["Priority"].str.contains("CRITICAL", na=False)])
     )
     c3.metric(
         "Affected LGD Units",
         signals_df[signals_df["LGD_Code"].astype(str) != "33000"]["LGD_Code"].nunique()
     )
-    c4.metric("Selected Window", f"{start_dt.strftime('%d %b')} – {end_dt.strftime('%d %b %Y')}")
+    c4.metric("Archive Window", f"{start_dt.strftime('%b %Y')} – {end_dt.strftime('%b %Y')}")
 
-    # EPIDEMIOLOGICAL CURVE (DAILY SIGNAL TIMELINE)
-    st.subheader("📈 Daily HRI Media Signal Epi-Curve")
-    timeline_df = signals_df.dropna(subset=["Published_Date"]).groupby(["Published_Date", "Priority"]).size().reset_index(name="Signals")
-    if not timeline_df.empty:
+    # MULTI-YEAR MONTHLY EPI-CURVE
+    st.subheader("📈 Multi-Year Monthly HRI Signal Epi-Curve (2024–2026)")
+    monthly_df = (
+        signals_df.groupby(["Month", "Priority"])
+        .size()
+        .reset_index(name="Signals")
+        .sort_values("Month")
+    )
+    if not monthly_df.empty:
         fig_epi = px.bar(
-            timeline_df, x="Published_Date", y="Signals", color="Priority",
-            labels={"Published_Date": "Date (IST)", "Signals": "Media Signals"},
-            height=260
+            monthly_df, x="Month", y="Signals", color="Priority",
+            labels={"Month": "Year-Month", "Signals": "Media Signals"},
+            height=280
         )
         st.plotly_chart(fig_epi, use_container_width=True)
 
@@ -327,17 +399,22 @@ if not signals_df.empty:
             st.info("No district-specific coordinates matched in current filter.")
 
     with col_chart:
-        st.subheader("📊 Signals by LGD Code")
-        dist_counts = signals_df.groupby(["LGD_Code", "District"]).size().reset_index(name="Signals")
+        st.subheader("📊 Top Affected LGD Units (3-Year Cumulative)")
+        dist_counts = (
+            signals_df.groupby(["LGD_Code", "District"])
+            .size()
+            .reset_index(name="Signals")
+            .sort_values("Signals", ascending=False)
+            .head(15)
+        )
         fig_bar = px.bar(dist_counts, x="District", y="Signals", text="LGD_Code", height=380)
         st.plotly_chart(fig_bar, use_container_width=True)
 
     # TRIAGE & IHIP EXPORT TABLE
-    st.subheader("📋 Verified EBS Signal Line List (Ready for NPCCHH / IHIP Cross-Check)")
+    st.subheader("📋 Verified 3-Year EBS Signal Line List (IHIP-NHRIDS / NPCCHH Format)")
     base_cols = ["Published_Date", "LGD_Code", "District", "Priority", "Signal_Score", "Headline", "Matched_Keywords", "Source", "URL"]
     if "IMD_Alert_Tier" in signals_df.columns:
         base_cols.insert(3, "IMD_Alert_Tier")
-        base_cols.insert(4, "IMD_Heat_Status")
 
     st.dataframe(
         signals_df[base_cols],
@@ -347,10 +424,10 @@ if not signals_df.empty:
 
     csv_export = signals_df.to_csv(index=False).encode("utf-8")
     st.download_button(
-        label="⬇️ Export LGD-Mapped Line List (CSV for NCDC / SSU)",
+        label="⬇️ Export 3-Year LGD Line List (CSV)",
         data=csv_export,
-        file_name=f"TN_HRI_EBS_LGD33_{start_dt.strftime('%Y%m%d')}_to_{end_dt.strftime('%Y%m%d')}.csv",
+        file_name=f"TN_HRI_EBS_3YR_LGD33_{start_dt.strftime('%Y%m%d')}_to_{end_dt.strftime('%Y%m%d')}.csv",
         mime="text/csv"
     )
 else:
-    st.info(f"No matching HRI signals detected between {start_dt} and {end_dt}. Try widening the calendar date range in the sidebar.")
+    st.info(f"No matching HRI signals detected between {start_dt} and {end_dt}. Try selecting 'Full 3 Years (2024–2026)' in the sidebar.")
