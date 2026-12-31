@@ -20,7 +20,8 @@ NON_TN_BLACKLIST = (
     "ohio", "oregon", "massillon", "salem township", "bombay hc", "odisha",
     "customs appeal", "service tax", "heroin", "ganja", "smuggling", "narcotics",
     "drug bust", "gold seizure", "livelaw", "& ors", "and ors", "versus state of",
-    "horse carriage", "health insurance scheme"
+    "horse carriage", "health insurance scheme", "snowfall", "aboard sharjah flight",
+    "v. state of", "vs state of", "petitioner", "respondent"
 )
 
 _KW_PATTERNS = [
@@ -45,7 +46,7 @@ def match_keywords(text_blob: str, raw_title: str = "") -> list:
                 hits.append(kw)
         elif kw in text_blob:
             hits.append(kw)
-    if _ORS_UPPER_PAT.search(raw_title) and "ors" not in hits:
+    if _ORS_UPPER_PAT.search(raw_title) and "ORS" not in hits:
         hits.append("ORS")
     return hits
 
@@ -111,7 +112,7 @@ def harvest_media_batch(start_date: str, end_date: str, existing_df: pd.DataFram
                 matched = match_keywords(norm, raw_title=title)
                 if not matched:
                     continue
-                cat = next((c for c, kws in HRI_KEYWORDS.items() if any(k in matched for k in kws)), "Heatwave Alerts & Hospital Fire/Power Risk")
+                cat = next((c for c, kws in HRI_KEYWORDS.items() if any(k in matched for k in kws)), "TN IMD Heatwave Alerts & Urban Heat")
                 rows.append({
                     "Published Date": pub_str,
                     "Year": int(pub_str[:4]) if pub_str[:4].isdigit() else int(start_date[:4]),
