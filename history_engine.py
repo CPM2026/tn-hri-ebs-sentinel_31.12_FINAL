@@ -6,7 +6,7 @@ import streamlit as st
 from districts_data import TN_38_DISTRICTS
 from engines import compute_heat_index_c
 
-ARCHIVE_API_URL = "https://" + "https://open-meteo.com"
+ARCHIVE_API_URL = "https://open-meteo.com"
 
 @st.cache_data(ttl=86400)
 def fetch_district_history_3yr(lat: float, lon: float, is_coastal: bool) -> pd.DataFrame:
