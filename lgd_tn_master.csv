@@ -1,16 +1,39 @@
 state_lgd,state_name,district_lgd,district_name,aliases_en,aliases_ta,lat,lon
-33,Tamil Nadu,568,Chennai,"Chennai,Madras,Tambaram,Avadi,Ambattur,Guindy","சென்னை,தாம்பரம்,ஆவடி",13.0827,80.2707
-33,Tamil Nadu,730,Chengalpattu,"Chengalpattu,Mahabalipuram,Madurantakam,Pallavaram","செங்கல்பட்டு,மாமல்லபுரம்",12.6819,79.9888
-33,Tamil Nadu,569,Coimbatore,"Coimbatore,Kovai,Pollachi,Mettupalayam","கோயம்புத்தூர்,கோவை,பொள்ளாச்சி",11.0168,76.9558
-33,Tamil Nadu,578,Madurai,"Madurai,Melur,Usilampatti,Thirumangalam","மதுரை,மேலூர்",9.9252,78.1198
-33,Tamil Nadu,586,Tiruchirappalli,"Tiruchirappalli,Trichy,Srirangam,Manapparai","திருச்சிராப்பள்ளி,திருச்சி",10.7905,78.7047
-33,Tamil Nadu,584,Salem,"Salem,Attur,Mettur,Omalur","சேலம்,ஆத்தூர்,மேட்டூர்",11.6643,78.1460
-33,Tamil Nadu,590,Vellore,"Vellore,Katpadi,Gudiyatham","வேலூர்,காட்பாடி",12.9165,79.1325
-33,Tamil Nadu,588,Tirunelveli,"Tirunelveli,Nellai,Ambasamudram","திருநெல்வேலி,நெல்லை",8.7139,77.7567
-33,Tamil Nadu,573,Erode,"Erode,Gobichettipalayam,Bhavani,Sathyamangalam","ஈரோடு,பவானி",11.3410,77.7172
-33,Tamil Nadu,587,Tiruppur,"Tiruppur,Avinashi,Udumalpet,Dharapuram","திருப்பூர்,அவிநாசி",11.1085,77.3411
-33,Tamil Nadu,585,Thanjavur,"Thanjavur,Kumbakonam,Pattukkottai","தஞ்சாவூர்,கும்பகோணம்",10.7870,79.1378
-33,Tamil Nadu,570,Cuddalore,"Cuddalore,Chidambaram,Neyveli,Virudhachalam","கடலூர்,சிதம்பரம்,நெய்வேலி",11.7480,79.7714
-33,Tamil Nadu,589,Tiruvallur,"Tiruvallur,Thiruvallur,Gummidipoondi,Ponneri","திருவள்ளூர்,பொன்னேரி",13.1231,79.9120
-33,Tamil Nadu,574,Kanchipuram,"Kanchipuram,Kancheepuram,Sriperumbudur","காஞ்சிபுரம்,ஸ்ரீபெரும்புதூர்",12.8342,79.7036
-33,Tamil Nadu,731,Ranipet,"Ranipet,Arakkonam,Arcot,Walajapet","ராணிப்பேட்டை,அரக்கோணம்",12.9229,79.3333
+33,Tamil Nadu,568,Chennai,"Chennai,Madras,Tambaram,Avadi,Ambattur,Guindy,Anna Nagar,T Nagar,Adyar","சென்னை,மெட்ராஸ்,தாம்பரம்,ஆவடி,அம்பத்தூர்,கிண்டி,அடையாறு",13.0827,80.2707
+33,Tamil Nadu,730,Chengalpattu,"Chengalpattu,Chingleput,Mahabalipuram,Madurantakam,Pallavaram,Guduvancheri","செங்கல்பட்டு,மாமல்லபுரம்,மதுராந்தகம்,பல்லாவரம்,கூடுவாஞ்சேரி",12.6819,79.9888
+33,Tamil Nadu,569,Coimbatore,"Coimbatore,Kovai,Pollachi,Mettupalayam,Sulur,Valparai","கோயம்புத்தூர்,கோவை,பொள்ளாச்சி,மேட்டுப்பாளையம்,சூலூர்,வால்பாறை",11.0168,76.9558
+33,Tamil Nadu,570,Cuddalore,"Cuddalore,Chidambaram,Neyveli,Virudhachalam,Panruti","கடலூர்,சிதம்பரம்,நெய்வேலி,விருத்தாசலம்,பண்ருட்டி",11.7480,79.7714
+33,Tamil Nadu,571,Dharmapuri,"Dharmapuri,Harur,Palacode,Pennagaram,Pappireddipatti","தருமபுரி,தர்மபுரி,அரூர்,பாலக்கோடு,பென்னாகரம்",12.1211,78.1582
+33,Tamil Nadu,572,Dindigul,"Dindigul,Palani,Kodaikanal,Oddanchatram,Natham,Batlagundu","திண்டுக்கல்,பழனி,கொடைக்கானல்,ஒட்டன்சத்திரம்,நத்தம்",10.3673,77.9803
+33,Tamil Nadu,573,Erode,"Erode,Gobichettipalayam,Gobi,Bhavani,Sathyamangalam,Perundurai","ஈரோடு,கோபிசெட்டிபாளையம்,பவானி,சத்தியமங்கலம்,பெருந்துறை",11.3410,77.7172
+33,Tamil Nadu,734,Kallakurichi,"Kallakurichi,Ulundurpet,Tirukoilur,Sankarapuram,Chinnasalem","கள்ளக்குறிச்சி,உளுந்தூர்பேட்டை,திருக்கோவிலூர்,சங்கராபுரம்",11.7384,78.9639
+33,Tamil Nadu,574,Kanchipuram,"Kanchipuram,Kancheepuram,Sriperumbudur,Walajabad,Uthiramerur","காஞ்சிபுரம்,ஸ்ரீபெரும்புதூர்,வாலாஜாபாத்,உத்திரமேரூர்",12.8342,79.7036
+33,Tamil Nadu,575,Kanniyakumari,"Kanniyakumari,Kanyakumari,Nagercoil,Marthandam,Colachel,Padmanabhapuram","கன்னியாகுமரி,நாகர்கோவில்,மார்த்தாண்டம்,குளச்சல்",8.0883,77.5385
+33,Tamil Nadu,576,Karur,"Karur,Kulithalai,Aravakurichi,Krishnarayapuram","கரூர்,குளித்தலை,அரவக்குறிச்சி,கிருஷ்ணராயபுரம்",10.9601,78.0766
+33,Tamil Nadu,577,Krishnagiri,"Krishnagiri,Hosur,Denkanikottai,Pochampalli,Uthangarai","கிருஷ்ணகிரி,ஓசூர்,தேன்கனிக்கோட்டை,ஊத்தங்கரை",12.5186,78.2137
+33,Tamil Nadu,578,Madurai,"Madurai,Melur,Usilampatti,Thirumangalam,Vadipatti","மதுரை,மேலூர்,உசிலம்பட்டி,திருமங்கலம்,வாடிப்பட்டி",9.9252,78.1198
+33,Tamil Nadu,735,Mayiladuthurai,"Mayiladuthurai,Mayavaram,Sirkazhi,Kuthalam,Tharangambadi","மயிலாடுதுறை,மாயவரம்,சீர்காழி,குத்தாலம்,தரங்கம்பாடி",11.1018,79.6526
+33,Tamil Nadu,579,Nagapattinam,"Nagapattinam,Nagai,Vedaranyam,Kilvelur,Thirukkuvalai","நாகப்பட்டினம்,நாகை,வேதாரண்யம்,கீழ்வேளூர்",10.7672,79.8449
+33,Tamil Nadu,580,Namakkal,"Namakkal,Tiruchengode,Rasipuram,Paramathi Velur,Komarapalayam","நாமக்கல்,திருச்செங்கோடு,ராசிபுரம்,பரமத்தி வேலூர்",11.2189,78.1674
+33,Tamil Nadu,581,Perambalur,"Perambalur,Kunnam,Veppanthattai,Alathur","பெரம்பலூர்,குன்னம்,வேப்பந்தட்டை,ஆலத்தூர்",11.2342,78.8807
+33,Tamil Nadu,582,Pudukkottai,"Pudukkottai,Aranthangi,Alangudi,Illuppur,Ponnamaravathi","புதுக்கோட்டை,அறந்தாங்கி,ஆலங்குடி,இலுப்பூர்",10.3797,78.8208
+33,Tamil Nadu,583,Ramanathapuram,"Ramanathapuram,Ramnad,Paramakudi,Rameswaram,Mudukulathur","ராமநாதபுரம்,பரமக்குடி,ராமேஸ்வரம்,முதுகுளத்தூர்",9.3639,78.8395
+33,Tamil Nadu,731,Ranipet,"Ranipet,Arakkonam,Arcot,Walajapet,Sholinghur","ராணிப்பேட்டை,அரக்கோணம்,ஆற்காடு,வாலாஜாபேட்டை,சோளிங்கர்",12.9229,79.3333
+33,Tamil Nadu,584,Salem,"Salem,Attur,Mettur,Omalur,Edappadi,Sankari","சேலம்,ஆத்தூர்,மேட்டூர்,ஓமலூர்,எடப்பாடி,சங்ககிரி",11.6643,78.1460
+33,Tamil Nadu,585,Sivaganga,"Sivaganga,Sivagangai,Karaikudi,Devakottai,Manamadurai,Tirupathur","சிவகங்கை,காரைக்குடி,தேவகோட்டை,மானாமதுரை,திருப்பத்தூர்",9.8433,78.4809
+33,Tamil Nadu,733,Tenkasi,"Tenkasi,Sankarankovil,Shenkottai,Kadayanallur,Alangulam","தென்காசி,சங்கரன்கோவில்,செங்கோட்டை,கடையநல்லூர்,ஆலங்குளம்",8.9594,77.3161
+33,Tamil Nadu,586,Thanjavur,"Thanjavur,Tanjore,Kumbakonam,Pattukkottai,Orathanadu,Thiruvaiyaru","தஞ்சாவூர்,தஞ்சை,கும்பகோணம்,பட்டுக்கோட்டை,ஒரத்தநாடு",10.7870,79.1378
+33,Tamil Nadu,587,The Nilgiris,"Nilgiris,Ooty,Udhagamandalam,Coonoor,Gudalur,Kotagiri","நீலகிரி,ஊட்டி,உதகமண்டலம்,குன்னூர்,கூடலூர்,கோத்தகிரி",11.4916,76.7337
+33,Tamil Nadu,588,Theni,"Theni,Periyakulam,Bodinayakanur,Bodi,Uthamapalayam,Cumbum","தேனி,பெரியகுளம்,போடிநாயக்கனூர்,உத்தமபாளையம்,கம்பம்",10.0104,77.4768
+33,Tamil Nadu,594,Thiruvallur,"Thiruvallur,Tiruvallur,Gummidipoondi,Ponneri,Tiruttani,Poonamallee","திருவள்ளூர்,கும்மிடிப்பூண்டி,பொன்னேரி,திருத்தணி,பூந்தமல்லி",13.1231,79.9120
+33,Tamil Nadu,595,Thiruvarur,"Thiruvarur,Tiruvarur,Mannargudi,Thiruthuraipoondi,Nannilam","திருவாரூர்,மன்னார்குடி,திருத்துறைப்பூண்டி,நன்னிலம்",10.7661,79.6344
+33,Tamil Nadu,593,Thoothukudi,"Thoothukudi,Tuticorin,Kovilpatti,Tiruchendur,Srivaikuntam","தூத்துக்குடி,கோவில்பட்டி,திருச்செந்தூர்,ஸ்ரீவைகுண்டம்",8.7642,78.1348
+33,Tamil Nadu,591,Tiruchirappalli,"Tiruchirappalli,Trichy,Srirangam,Manapparai,Lalgudi,Musiri","திருச்சிராப்பள்ளி,திருச்சி,ஸ்ரீரங்கம்,மணப்பாறை,லால்குடி,முசிறி",10.7905,78.7047
+33,Tamil Nadu,592,Tirunelveli,"Tirunelveli,Nellai,Ambasamudram,Cheranmahadevi,Nanguneri,Valliyur","திருநெல்வேலி,நெல்லை,அம்பாசமுத்திரம்,சேரன்மகாதேவி,நாங்குநேரி",8.7139,77.7567
+33,Tamil Nadu,732,Tirupathur,"Tirupathur,Ambur,Vaniyambadi,Natrampalli","திருப்பத்தூர்,ஆம்பூர்,வாணியம்பாடி,நாட்றம்பள்ளி",12.4950,78.5678
+33,Tamil Nadu,589,Tiruppur,"Tiruppur,Tirupur,Avinashi,Udumalpet,Dharapuram,Palladam,Kangeyam","திருப்பூர்,அவிநாசி,உடுமலைப்பேட்டை,தாராபுரம்,பல்லடம்,காங்கேயம்",11.1085,77.3411
+33,Tamil Nadu,596,Tiruvannamalai,"Tiruvannamalai,Arani,Cheyyar,Polur,Vandavasi,Chengam","திருவண்ணாமலை,ஆரணி,செய்யாறு,போளூர்,வந்தவாசி,செங்கம்",12.2253,79.0747
+33,Tamil Nadu,590,Vellore,"Vellore,Katpadi,Gudiyatham,Anaicut,Pernambut","வேலூர்,காட்பாடி,குடியாத்தம்,அணைக்கட்டு,பேர்ணாம்பட்டு",12.9165,79.1325
+33,Tamil Nadu,597,Viluppuram,"Viluppuram,Villupuram,Tindivanam,Gingee,Vikravandi,Vanur","விழுப்புரம்,திண்டிவனம்,செஞ்சி,விக்கிரவாண்டி,வானூர்",11.9401,79.4861
+33,Tamil Nadu,598,Virudhunagar,"Virudhunagar,Sivakasi,Rajapalayam,Srivilliputhur,Aruppukkottai,Sattur","விருதுநகர்,சிவகாசி,ராஜபாளையம்,ஸ்ரீவில்லிபுத்தூர்,அருப்புக்கோட்டை",9.5680,77.9624
+33,Tamil Nadu,729,Ariyalur,"Ariyalur,Udayarpalayam,Jayankondam,Sendurai","அரியலூர்,உடையார்பாளையம்,ஜெயங்கொண்டம்,செந்துறை",11.1401,79.0786
