@@ -20,9 +20,25 @@ DISTRICT_GROUPS = [
     "Tirunelveli OR Tenkasi OR Kanniyakumari"
 ]
 
-TN_NEWS_DOMAINS = [
+# 16 English & Tamil Regional News Portals
+EN_PUBLISHERS = [
     "thehindu.com", "https://indiatimes.com", "newindianexpress.com",
-    "dtnext.in", "dinamalar.com", "dailythanthi.com", "dinakaran.com", "hindutamil.in"
+    "dtnext.in", "deccanchronicle.com", "thenewsminute.com", "livechennai.com", "indiatoday.in"
+]
+TA_PUBLISHERS = [
+    "dinamalar.com", "dailythanthi.com", "dinakaran.com", "hindutamil.in",
+    "vikatan.com", "puthiyathalaimurai.com", "https://news18.com", "https://oneindia.com"
+]
+
+# Direct Live XML RSS Feeds (for recent/nightly runs)
+DIRECT_LIVE_RSS = [
+    ("Direct: The Hindu TN", "https://thehindu.com"),
+    ("Direct: The Hindu Chennai", "https://thehindu.com"),
+    ("Direct: TOI Chennai", "https://indiatimes.com"),
+    ("Direct: New Indian Express TN", "https://newindianexpress.com"),
+    ("Direct: OneIndia Tamil", "https://oneindia.com"),
+    ("Direct: News18 Tamil", "https://news18.com"),
+    ("Direct: BBC Tamil", "https://bbci.co.uk")
 ]
 
 TA_THEMES = [
@@ -39,10 +55,13 @@ def generate_slices(start_str: str, end_str: str, step_days: int):
         out.append((cur.isoformat(), nxt.isoformat()))
         cur = nxt + timedelta(days=1)
     return out
+
 def build_50k_harvest_feeds(start_date: str, end_date: str):
     feeds = []
     span_days = (date.fromisoformat(end_date) - date.fromisoformat(start_date)).days + 1
     rss_step = 1 if span_days <= 35 else 14
+
+    # 1. District-Clustered + Tamil Vernacular RSS Shards
     for s_dt, e_dt in generate_slices(start_date, end_date, step_days=rss_step):
         df = f" after:{s_dt} before:{e_dt}"
         for grp in DISTRICT_GROUPS:
@@ -50,14 +69,21 @@ def build_50k_harvest_feeds(start_date: str, end_date: str):
         for ta in TA_THEMES:
             feeds.append({"type": "rss", "outlet": "GN தமிழ் செய்திகள் (TA)", "url": _GN + quote(f"தமிழ்நாடு ({ta}){df}") + _TA})
 
-    # 2. Monthly Publisher-Specific `site:` Shards (Bypasses 100-item general cap)
+    # 2. 16 Publisher-Specific `site:` Shards (8 English + 8 Tamil) + Bing News RSS
     for s_dt, e_dt in generate_slices(start_date, end_date, step_days=30):
         df = f" after:{s_dt} before:{e_dt}"
-        for dom in TN_NEWS_DOMAINS:
-            feeds.append({"type": "rss", "outlet": f"Publisher ({dom})", "url": _GN + quote(f"site:{dom} (Tamil Nadu OR Chennai) (heat OR heatwave OR summer OR dehydration OR வெயில்){df}") + _EN})
+        for dom in EN_PUBLISHERS:
+            feeds.append({"type": "rss", "outlet": f"EN ({dom})", "url": _GN + quote(f"site:{dom} (Tamil Nadu OR Chennai) (heatwave OR heatstroke OR sunstroke OR dehydration OR heat){df}") + _EN})
+        for dom in TA_PUBLISHERS:
+            feeds.append({"type": "rss", "outlet": f"TA ({dom})", "url": _GN + quote(f"site:{dom} (வெயில் OR வெப்ப அலை OR நீரிழப்பு OR மயக்கம் OR heatwave){df}") + _TA})
         feeds.append({"type": "rss", "outlet": "Bing News TN Heat", "url": _BING + quote(f"Tamil Nadu heatwave OR heatstroke OR dehydration {s_dt[:7]}")})
 
-    # 3. 10-Day GDELT DOC 2.0 Shards (English + Tamil Language Streams)
+    # 3. Direct Publisher XML Feeds when scanning recent dates
+    if date.fromisoformat(end_date) >= (date.today() - timedelta(days=14)):
+        for name, rss_url in DIRECT_LIVE_RSS:
+            feeds.append({"type": "rss", "outlet": name, "url": rss_url})
+
+    # 4. 10-Day GDELT DOC 2.0 Shards (English + Tamil)
     for s_dt, e_dt in generate_slices(start_date, end_date, step_days=10):
         gs, ge = s_dt.replace("-", "") + "000000", e_dt.replace("-", "") + "235959"
         q_en = quote('("Tamil Nadu" OR Chennai OR Madurai OR Coimbatore OR Vellore OR Trichy) (heat OR heatwave OR heatstroke OR sunstroke OR dehydration)')
