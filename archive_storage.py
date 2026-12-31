@@ -4,27 +4,32 @@ import io
 import pandas as pd
 import requests
 import streamlit as st
+from media_scanner import is_tamil_nadu_relevant, match_keywords
 
 _GH_API = "".join(["https://", "api.github.", "com/repos/"])
 
+def filter_verified_tn_rows(df: pd.DataFrame) -> pd.DataFrame:
+    """Purges unrelated non-TN or false-substring rows from existing CSV archives."""
+    if df is None or df.empty or "Headline" not in df.columns:
+        return pd.DataFrame()
+    keep_mask = []
+    for h in df["Headline"].astype(str):
+        norm = h.lower().strip()
+        keep_mask.append(is_tamil_nadu_relevant(norm) and len(match_keywords(norm)) > 0)
+    cleaned = df[keep_mask].copy()
+    if "Published Date" in cleaned.columns and not cleaned.empty:
+        cleaned = cleaned.sort_values(by="Published Date", ascending=False)
+    return cleaned.reset_index(drop=True)
+
 @st.cache_data(ttl=600)
 def load_all_monthly_repo_csvs() -> pd.DataFrame:
-    """Auto-loads all monthly CSV files committed in `data/YYYY-MM.csv` on startup."""
     files = sorted(glob.glob("data/*.csv"))
     if not files:
         return pd.DataFrame()
-    frames = []
-    for fp in files:
-        try:
-            frames.append(pd.read_csv(fp))
-        except Exception:
-            continue
+    frames = [pd.read_csv(fp) for fp in files if fp.endswith(".csv")]
     if not frames:
         return pd.DataFrame()
-    combined = pd.concat(frames, ignore_index=True)
-    if "Published Date" in combined.columns:
-        combined = combined.sort_values(by="Published Date", ascending=False)
-    return combined.reset_index(drop=True)
+    return filter_verified_tn_rows(pd.concat(frames, ignore_index=True))
 
 def merge_archives(base_df: pd.DataFrame, incoming_df: pd.DataFrame) -> pd.DataFrame:
     if base_df is None or base_df.empty:
@@ -33,15 +38,9 @@ def merge_archives(base_df: pd.DataFrame, incoming_df: pd.DataFrame) -> pd.DataF
         combined = base_df.copy()
     else:
         combined = pd.concat([base_df, incoming_df], ignore_index=True)
-    if combined.empty:
-        return combined
-    return combined.sort_values(by="Published Date", ascending=False).reset_index(drop=True)
+    return filter_verified_tn_rows(combined)
 
 def push_month_wise_to_github(df: pd.DataFrame, token: str, repo: str, branch: str = "main") -> int:
-    """
-    Splits `df` by YYYY-MM and commits each monthly CSV (`data/YYYY-MM.csv`)
-    directly to GitHub via the REST Contents API without deduplication.
-    """
     if df.empty or not token or not repo:
         return 0
     clean_repo = repo.strip().strip("/")
@@ -50,7 +49,7 @@ def push_month_wise_to_github(df: pd.DataFrame, token: str, repo: str, branch: s
         "Accept": "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28"
     }
-    df = df.copy()
+    df = filter_verified_tn_rows(df)
     df["_ym"] = df["Published Date"].astype(str).str.slice(0, 7)
     saved_months = 0
 
@@ -72,7 +71,7 @@ def push_month_wise_to_github(df: pd.DataFrame, token: str, repo: str, branch: s
                 clean_grp = merge_archives(old_df, clean_grp)
 
             b64_content = base64.b64encode(clean_grp.to_csv(index=False).encode("utf-8")).decode("utf-8")
-            payload = {"message": f"Auto-save monthly HRI media archive: {ym}", "content": b64_content, "branch": branch}
+            payload = {"message": f"Auto-save clean TN HRI archive: {ym}", "content": b64_content, "branch": branch}
             if sha:
                 payload["sha"] = sha
             put_resp = requests.put(api_url, headers=headers, json=payload, timeout=15)
