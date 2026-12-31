@@ -40,4 +40,13 @@ CORE_HEAT_KEYWORDS = [
     "வெப்பத் தாக்கம்", "சூரிய வெப்பம்", "நீரிழப்பு", "மயக்கம்", "குடிநீர் பந்தல்"
 ]
 
+NON_TN_BLACKLIST = (
+    "ohio", "oregon", "massillon", "salem township", "bombay hc", "odisha",
+    "customs appeal", "service tax", "heroin", "ganja", "smuggling", "narcotics",
+    "drug bust", "gold seizure", "livelaw", "& ors", "and ors", "versus state of",
+    "horse carriage", "health insurance scheme", "snowfall", "aboard sharjah flight",
+    "v. state of", "vs state of", "petitioner", "respondent", "shutdown list",
+    "india weather update"
+)
+
 ALL_KEYWORDS = [kw for group in HRI_KEYWORDS.values() for kw in group]
