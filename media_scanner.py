@@ -6,7 +6,7 @@ import requests
 from bs4 import BeautifulSoup
 from districts_data import TN_38_DISTRICTS
 from keywords_config import ALL_KEYWORDS, HRI_KEYWORDS
-from media_sources import build_deep_harvest_feeds
+from media_sources import build_50k_harvest_feeds
 
 CITY_ALIASES = {
     "trichy": "Tiruchirappalli", "kovai": "Coimbatore", "nellai": "Tirunelveli",
@@ -49,18 +49,18 @@ def _fetch_shard(feed: dict, fallback_start: str) -> list:
     return items
 
 def harvest_media_batch(start_date: str, end_date: str, existing_df: pd.DataFrame = None, progress_cb=None) -> pd.DataFrame:
-    feeds = build_deep_harvest_feeds(start_date, end_date)
-    seen_titles = set(existing_df["Headline"].str.lower().str.strip()) if (existing_df is not None and not existing_df.empty) else set()
+    feeds = build_50k_harvest_feeds(start_date, end_date)
+    seen_titles = set(existing_df["Headline"].astype(str).str.lower().str.strip()) if (existing_df is not None and not existing_df.empty) else set()
     rows = existing_df.to_dict("records") if (existing_df is not None and not existing_df.empty) else []
 
     total = len(feeds)
     done = 0
-    with ThreadPoolExecutor(max_workers=12) as pool:
+    with ThreadPoolExecutor(max_workers=16) as pool:
         futures = [pool.submit(_fetch_shard, f, start_date) for f in feeds]
         for fut in as_completed(futures):
             done += 1
-            if progress_cb and (done % 5 == 0 or done == total):
-                progress_cb(done / total, f"Scanned {done}/{total} shards — {len(rows):,} unique articles collected...")
+            if progress_cb and (done % 10 == 0 or done == total):
+                progress_cb(done / total, f"Scanned {done}/{total} shards — {len(rows):,} unique articles...")
             for title, pub_str, link, outlet in fut.result():
                 norm = title.lower().strip()
                 if not title or norm in seen_titles:
@@ -75,7 +75,7 @@ def harvest_media_batch(start_date: str, end_date: str, existing_df: pd.DataFram
                     "Category": cat,
                     "Feed Source": outlet,
                     "Headline": title,
-                    "Matched Keywords": ", ".join(matched) if matched else "NCDC Sharded Query",
+                    "Matched Keywords": ", ".join(matched) if matched else "NCDC 50K Sharded Query",
                     "Article Link": link
                 })
 
