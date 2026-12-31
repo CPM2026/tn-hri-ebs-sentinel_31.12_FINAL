@@ -18,7 +18,7 @@ def filter_verified_tn_rows(df: pd.DataFrame) -> pd.DataFrame:
         norm = str(row["Headline"]).lower().strip()
         if not is_tamil_nadu_relevant(norm):
             continue
-        hits = match_keywords(norm)
+        hits = match_keywords(norm, raw_title=str(row["Headline"]))
         if not hits:
             continue
         r_dict = row.to_dict()
