@@ -37,5 +37,6 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@https://github.com"
 
+
       - name: Run Uncapped GDELT GKG Bulk Harvest
         run: python backfill_year.py ${{ github.event.inputs.year }}
