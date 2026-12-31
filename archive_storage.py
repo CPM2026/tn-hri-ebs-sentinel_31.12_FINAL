@@ -22,13 +22,11 @@ def load_all_monthly_repo_csvs() -> pd.DataFrame:
     if not frames:
         return pd.DataFrame()
     combined = pd.concat(frames, ignore_index=True)
-    combined["_norm"] = combined["Headline"].astype(str).str.lower().str.strip()
-    combined = combined.drop_duplicates(subset=["_norm"]).drop(columns=["_norm"])
     if "Published Date" in combined.columns:
         combined = combined.sort_values(by="Published Date", ascending=False)
     return combined.reset_index(drop=True)
 
-def merge_and_dedupe_archives(base_df: pd.DataFrame, incoming_df: pd.DataFrame) -> pd.DataFrame:
+def merge_archives(base_df: pd.DataFrame, incoming_df: pd.DataFrame) -> pd.DataFrame:
     if base_df is None or base_df.empty:
         combined = incoming_df.copy()
     elif incoming_df is None or incoming_df.empty:
@@ -37,14 +35,12 @@ def merge_and_dedupe_archives(base_df: pd.DataFrame, incoming_df: pd.DataFrame) 
         combined = pd.concat([base_df, incoming_df], ignore_index=True)
     if combined.empty:
         return combined
-    combined["_norm"] = combined["Headline"].astype(str).str.lower().str.strip()
-    combined = combined.drop_duplicates(subset=["_norm"]).drop(columns=["_norm"])
     return combined.sort_values(by="Published Date", ascending=False).reset_index(drop=True)
 
 def push_month_wise_to_github(df: pd.DataFrame, token: str, repo: str, branch: str = "main") -> int:
     """
     Splits `df` by YYYY-MM and commits each monthly CSV (`data/YYYY-MM.csv`)
-    directly to GitHub via the REST Contents API. Returns count of months saved.
+    directly to GitHub via the REST Contents API without deduplication.
     """
     if df.empty or not token or not repo:
         return 0
@@ -73,7 +69,7 @@ def push_month_wise_to_github(df: pd.DataFrame, token: str, repo: str, branch: s
                 sha = info.get("sha")
                 old_csv = base64.b64decode(info.get("content", "")).decode("utf-8")
                 old_df = pd.read_csv(io.StringIO(old_csv))
-                clean_grp = merge_and_dedupe_archives(old_df, clean_grp)
+                clean_grp = merge_archives(old_df, clean_grp)
 
             b64_content = base64.b64encode(clean_grp.to_csv(index=False).encode("utf-8")).decode("utf-8")
             payload = {"message": f"Auto-save monthly HRI media archive: {ym}", "content": b64_content, "branch": branch}
