@@ -4,9 +4,10 @@ import requests
 import streamlit as st
 
 TN_GEOJSON_URL = (
-    "https://githubusercontent.com"
+    "https://" + "https://githubusercontent.com"
     "master/STATES/TAMIL%20NADU/TAMIL%20NADU_DISTRICTS.geojson"
 )
+
 
 NAME_ALIASES = {
     "kanchipuram": "kancheepuram",
