@@ -6,6 +6,13 @@ import re
 from datetime import datetime
 import plotly.express as px
 
+# Safely import IMD overlay (works with zero API keys)
+try:
+    from imd_overlay import fetch_tn_imd_warnings
+    HAS_IMD_MODULE = True
+except ImportError:
+    HAS_IMD_MODULE = False
+
 # ---------------------------------------------------------
 # PAGE CONFIG
 # ---------------------------------------------------------
@@ -20,8 +27,14 @@ st.set_page_config(
 # ---------------------------------------------------------
 @st.cache_data
 def load_lgd_data():
-    df = pd.read_csv("lgd_tn_master.csv")
-    return df
+    for fname in ["lgd_tn_master.csv", "lgd_tn_districts.csv"]:
+        try:
+            df = pd.read_csv(fname)
+            return df
+        except FileNotFoundError:
+            continue
+    st.error("Missing LGD CSV file (`lgd_tn_master.csv` or `lgd_tn_districts.csv`).")
+    st.stop()
 
 lgd_df = load_lgd_data()
 
@@ -50,20 +63,21 @@ VULNERABLE_GROUPS = [
 # ---------------------------------------------------------
 def map_lgd_entity(text, lgd_table):
     text_lower = text.lower()
-    # Pass 1: Match specific Block Name / Tamil Block Alias
-    for _, row in lgd_table.iterrows():
-        block_en = str(row.get("block_name", "")).strip().lower()
-        block_ta = str(row.get("aliases_ta", "")).split(",")[0].strip()
-        if (block_en and re.search(rf"\b{re.escape(block_en)}\b", text_lower)) or \
-           (block_ta and block_ta in text):
-            return (
-                f"{row['district_lgd']}-{row.get('block_lgd', '0000')}",
-                f"{row.get('block_name', '')} ({row['district_name']})",
-                row["lat"],
-                row["lon"]
-            )
+    # Pass 1: Block-level match (if block columns exist)
+    if "block_name" in lgd_table.columns:
+        for _, row in lgd_table.iterrows():
+            block_en = str(row.get("block_name", "")).strip().lower()
+            block_ta = str(row.get("aliases_ta", "")).split(",")[0].strip()
+            if (block_en and re.search(rf"\b{re.escape(block_en)}\b", text_lower)) or \
+               (block_ta and block_ta in text):
+                return (
+                    f"{row['district_lgd']}-{row.get('block_lgd', '0000')}",
+                    f"{row.get('block_name', '')} ({row['district_name']})",
+                    row["lat"],
+                    row["lon"]
+                )
 
-    # Pass 2: Fallback to District-level LGD match
+    # Pass 2: District-level LGD match
     for _, row in lgd_table.drop_duplicates(subset=["district_lgd"]).iterrows():
         en_terms = [x.strip().lower() for x in str(row["aliases_en"]).split(",")]
         ta_terms = [x.strip() for x in str(row["aliases_ta"]).split(",")]
@@ -97,10 +111,22 @@ def score_signal(text):
 @st.cache_data(ttl=1800)
 def fetch_ebs_feeds(query_list):
     records = []
+    # Build URL safely via urllib.parse.urlunparse so path & query never break
     for q in query_list:
-        encoded_q = urllib.parse.quote(q)
-        # FIXED: Full Google News RSS search path
-        url = f"https://google.com{encoded_q}&hl=en-IN&gl=IN&ceid=IN:en"
+        query_params = urllib.parse.urlencode({
+            "q": q,
+            "hl": "en-IN",
+            "gl": "IN",
+            "ceid": "IN:en"
+        })
+        url = urllib.parse.urlunparse((
+            "https",
+            "https://google.com",
+            "/rss/search",
+            "",
+            query_params,
+            ""
+        ))
         feed = feedparser.parse(url)
         for entry in feed.entries[:25]:
             title = entry.get("title", "")
@@ -123,29 +149,46 @@ def fetch_ebs_feeds(query_list):
                     "lat": lat,
                     "lon": lon
                 })
+
+    if not records:
+        return pd.DataFrame()
     df_out = pd.DataFrame(records).drop_duplicates(subset=["Headline"])
-    return df_out.sort_values(by="Signal_Score", ascending=False) if not df_out.empty else df_out
+    return df_out.sort_values(by="Signal_Score", ascending=False)
 
 # ---------------------------------------------------------
-# STREAMLIT UI
+# STREAMLIT UI & METEOROLOGICAL TRIANGULATION
 # ---------------------------------------------------------
 st.title("🌡️ Tamil Nadu Heat-Related Illness (HRI) EBS Scanner")
 st.caption("Aligned with WHO EIOS, EPIWATCH & NCDC Health Sentinel | Mapped to LGD State Code: 33")
 
 with st.sidebar:
     st.header("⚙️ EBS Scan Parameters")
+    district_options = sorted(lgd_df["district_name"].dropna().unique().tolist())
     selected_districts = st.multiselect(
         "Filter by LGD District",
-        options=lgd_df["district_name"].tolist(),
+        options=district_options,
         default=[]
     )
     priority_filter = st.multiselect(
         "Signal Triage Level",
-        options=["CRITICAL (Verify for IHIP-NHRIDS)", "MODERATE (Monitor)", "LOW / NOISE"],
-        default=["CRITICAL (Verify for IHIP-NHRIDS)", "MODERATE (Monitor)"]
+        options=[
+            "🚨 CRITICAL (IMD Orange/Red + Media Signal)",
+            "CRITICAL (Verify for IHIP-NHRIDS)",
+            "⚠️ ELEVATED (IMD Yellow Heat + Media Signal)",
+            "MODERATE (Monitor)",
+            "LOW / NOISE"
+        ],
+        default=[
+            "🚨 CRITICAL (IMD Orange/Red + Media Signal)",
+            "CRITICAL (Verify for IHIP-NHRIDS)",
+            "⚠️ ELEVATED (IMD Yellow Heat + Media Signal)",
+            "MODERATE (Monitor)"
+        ]
     )
     custom_query = st.text_input("Add Custom Boolean Query", value="")
-    run_scan = st.button("🔄 Run Live EBS Scan", type="primary")
+    if st.button("🔄 Refresh Live EBS Scan", type="primary"):
+        st.cache_data.clear()
+        st.rerun()
 
 default_queries = [
     '"heatstroke" OR "heat stroke" OR "sunstroke" "Tamil Nadu"',
@@ -155,27 +198,69 @@ default_queries = [
 if custom_query:
     default_queries.append(custom_query)
 
-with st.spinner("Scanning open-source media feeds & mapping to Tamil Nadu LGD codes..."):
+with st.spinner("Scanning open-source media feeds & cross-checking Tamil Nadu LGD / IMD alerts..."):
     signals_df = fetch_ebs_feeds(default_queries)
+
+# Cross-tag with IMD GeoServer WFS if imd_overlay.py is present
+if HAS_IMD_MODULE:
+    try:
+        imd_df = fetch_tn_imd_warnings(lgd_df)
+        active_heat = imd_df[imd_df["IMD_Heat_Active"] == True]
+        if not active_heat.empty:
+            st.error(
+                f"**Active IMD Heat Warnings in Tamil Nadu ({len(active_heat)} Districts):** " +
+                ", ".join(f"{r['district_name']} [{r['IMD_Alert_Tier']}]" for _, r in active_heat.iterrows())
+            )
+        if not signals_df.empty:
+            signals_df["Parent_District_LGD"] = (
+                signals_df["LGD_Code"].astype(str).str.split("-").str[0].astype(int)
+            )
+            signals_df = pd.merge(
+                signals_df,
+                imd_df[["district_lgd", "IMD_Alert_Tier", "IMD_Heat_Status", "IMD_Heat_Active"]],
+                left_on="Parent_District_LGD",
+                right_on="district_lgd",
+                how="left"
+            )
+            signals_df["IMD_Alert_Tier"] = signals_df["IMD_Alert_Tier"].fillna("🟢 GREEN (No Warning)")
+            signals_df["IMD_Heat_Status"] = signals_df["IMD_Heat_Status"].fillna("No Heat Code")
+
+            def triangulate_priority(row):
+                if row.get("IMD_Heat_Active") and ("ORANGE" in str(row["IMD_Alert_Tier"]) or "RED" in str(row["IMD_Alert_Tier"])):
+                    return "🚨 CRITICAL (IMD Orange/Red + Media Signal)"
+                if row.get("IMD_Heat_Active") and str(row["Priority"]).startswith("MODERATE"):
+                    return "⚠️ ELEVATED (IMD Yellow Heat + Media Signal)"
+                return row["Priority"]
+
+            signals_df["Priority"] = signals_df.apply(triangulate_priority, axis=1)
+    except Exception:
+        pass
 
 if not signals_df.empty:
     if selected_districts:
-        signals_df = signals_df[signals_df["District"].isin(selected_districts)]
+        pattern = "|".join(re.escape(d) for d in selected_districts)
+        signals_df = signals_df[signals_df["District"].str.contains(pattern, case=False, na=False)]
     if priority_filter:
         signals_df = signals_df[signals_df["Priority"].isin(priority_filter)]
 
     # KPI METRICS
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Total HRI Signals", len(signals_df))
-    c2.metric("Critical Alerts (Mortality/Surge)", len(signals_df[signals_df["Priority"].str.startswith("CRITICAL")]))
-    c3.metric("Affected LGD Districts", signals_df[signals_df["LGD_Code"] != 33000]["LGD_Code"].nunique())
+    c2.metric(
+        "Critical / Escalated Alerts",
+        len(signals_df[signals_df["Priority"].str.contains("CRITICAL", na=False)])
+    )
+    c3.metric(
+        "Affected LGD Units",
+        signals_df[signals_df["LGD_Code"].astype(str) != "33000"]["LGD_Code"].nunique()
+    )
     c4.metric("Last Scan (IST)", datetime.now().strftime("%H:%M:%S"))
 
     # MAP & DISTRICT BREAKDOWN
     col_map, col_chart = st.columns([1.2, 1])
     with col_map:
         st.subheader("📍 LGD Geo-Tagged Signal Distribution")
-        map_df = signals_df[signals_df["LGD_Code"] != 33000]
+        map_df = signals_df[signals_df["LGD_Code"].astype(str) != "33000"]
         if not map_df.empty:
             fig_map = px.scatter_mapbox(
                 map_df, lat="lat", lon="lon", hover_name="District",
@@ -188,15 +273,20 @@ if not signals_df.empty:
             st.info("No district-specific coordinates matched in current filter.")
 
     with col_chart:
-        st.subheader("📊 Signals by LGD District Code")
+        st.subheader("📊 Signals by LGD Code")
         dist_counts = signals_df.groupby(["LGD_Code", "District"]).size().reset_index(name="Signals")
         fig_bar = px.bar(dist_counts, x="District", y="Signals", text="LGD_Code", height=380)
         st.plotly_chart(fig_bar, use_container_width=True)
 
     # TRIAGE & IHIP EXPORT TABLE
     st.subheader("📋 Verified EBS Signal Line List (Ready for NPCCHH / IHIP Cross-Check)")
+    base_cols = ["LGD_Code", "District", "Priority", "Signal_Score", "Headline", "Matched_Keywords", "Source", "URL"]
+    if "IMD_Alert_Tier" in signals_df.columns:
+        base_cols.insert(2, "IMD_Alert_Tier")
+        base_cols.insert(3, "IMD_Heat_Status")
+
     st.dataframe(
-        signals_df[["LGD_Code", "District", "Priority", "Signal_Score", "Headline", "Matched_Keywords", "Source", "URL"]],
+        signals_df[base_cols],
         use_container_width=True,
         column_config={"URL": st.column_config.LinkColumn("Source Link")}
     )
@@ -209,4 +299,4 @@ if not signals_df.empty:
         mime="text/csv"
     )
 else:
-    st.warning("No matching HRI signals detected in the current feed window.")
+    st.info("No matching HRI signals detected in the current feed window. Try adding a custom query or widening filters.")
