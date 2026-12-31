@@ -2,6 +2,7 @@ from datetime import date
 import streamlit as st
 from archive_storage import load_all_monthly_repo_csvs, push_month_wise_to_github, scrub_and_overwrite_all_github_csvs
 from districts_data import TN_38_DISTRICTS
+from media_map import render_tn_media_openmap
 from media_scanner import harvest_media_batch
 from table_views import render_tabbed_media_tables
 
@@ -107,4 +108,5 @@ else:
         else:
             st.info("Statewide coverage")
 
+    render_tn_media_openmap(df, clin_df)
     render_tabbed_media_tables(df, clin_df, start_dt, end_dt)
