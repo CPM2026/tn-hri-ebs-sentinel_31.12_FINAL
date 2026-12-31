@@ -1,5 +1,4 @@
-# Tamil & English Heat-Related Illness (HRI) Surveillance Keywords
-# Grouped by clinical/public health signal category for easy maintenance
+# Update Tamil & English Heat-Related Illness (HRI) Keywords here anytime
 
 HRI_KEYWORDS = {
     "Heatwave & Extreme Heat": [
@@ -8,9 +7,9 @@ HRI_KEYWORDS = {
     ],
     "Clinical Symptoms & Heatstroke": [
         "மயக்கம்", "நீரிழப்பு", "சூரிய வெப்பம்", "வெப்பத் தாக்கம்", "வாந்தி",
-        "heatstroke", "heat stroke", "sunstroke", "dehydration", "syncope", "fainting"
+        "heatstroke", "heat stroke", "sunstroke", "dehydration", "fainting"
     ],
-    "Public Health & Infrastructure Stress": [
+    "Public Health & Relief": [
         "தண்ணீர் பஞ்சம்", "மின்வெட்டு", "ors", "water scarcity", "power cut"
     ]
 }
