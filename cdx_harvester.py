@@ -7,10 +7,10 @@ from media_scanner import detect_district, is_tamil_nadu_relevant, match_keyword
 _CDX_API = "".join(["https://", "web.archive.", "org/cdx/search/cdx"])
 
 CDX_TARGETS = [
-    ("The Hindu TN", "https://thehindu.com*"),
-    ("The Hindu Chennai", "https://thehindu.com*"),
-    ("TOI Chennai", "https://indiatimes.com*"),
-    ("New Indian Express TN", "https://newindianexpress.com*"),
+    ("The Hindu TN", "https://thehindu.com/*"),
+    ("The Hindu Chennai", "https://thehindu.com/*"),
+    ("TOI Chennai", "https://indiatimes.com/*"),
+    ("New Indian Express TN", "https://newindianexpress.com/*"),
     ("DT Next TN", "dtnext.in/news/tamilnadu/*"),
 ]
 
