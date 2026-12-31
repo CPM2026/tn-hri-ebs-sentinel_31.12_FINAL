@@ -108,27 +108,32 @@ def score_signal(text):
 
     return score, priority, ", ".join(set(clin_hits + sev_hits))
 
+import requests
+
 @st.cache_data(ttl=1800)
 def fetch_ebs_feeds(query_list, start_date_str, end_date_str):
     records = []
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+    }
+
     for q in query_list:
-        dated_query = f"{q} after:{start_date_str} before:{end_date_str}"
+        # Query Google News RSS with clean search terms (date filtering handled reliably in Python)
         query_params = urllib.parse.urlencode({
-            "q": dated_query,
+            "q": q,
             "hl": "en-IN",
             "gl": "IN",
             "ceid": "IN:en"
         })
-        url = urllib.parse.urlunparse((
-            "https",
-            "https://google.com",
-            "/rss/search",
-            "",
-            query_params,
-            ""
-        ))
-        feed = feedparser.parse(url)
-        for entry in feed.entries[:30]:
+        url = f"https://google.com?{query_params}"
+
+        try:
+            resp = requests.get(url, headers=headers, timeout=12)
+            feed = feedparser.parse(resp.content)
+        except Exception:
+            feed = feedparser.parse(url)
+
+        for entry in feed.entries[:50]:
             title = entry.get("title", "")
             summary = re.sub("<[^<]+?>", "", entry.get("summary", ""))
             pub_raw = entry.get("published", "")
@@ -139,6 +144,7 @@ def fetch_ebs_feeds(query_list, start_date_str, end_date_str):
             lgd_code, dist_name, lat, lon = map_lgd_entity(full_text, lgd_df)
             score, priority, matched_terms = score_signal(full_text)
 
+            # Accept any signal with at least 1 clinical/heat keyword match (score >= 2)
             if score >= 2:
                 records.append({
                     "Published_Date": pub_date_only,
@@ -219,9 +225,11 @@ with st.sidebar:
         st.rerun()
 
 default_queries = [
-    '"heatstroke" OR "heat stroke" OR "sunstroke" "Tamil Nadu"',
-    '"heatwave" OR "heat wave" "Tamil Nadu" death OR hospitalized OR fainted',
-    '"வெயில் தாக்கம்" OR "வெப்ப வாதம்" OR "வெப்ப அலை" தமிழ்நாடு'
+    "heatstroke Tamil Nadu",
+    "heatwave Tamil Nadu",
+    "sunstroke OR dehydration Tamil Nadu",
+    "வெயில் தாக்கம் தமிழ்நாடு",
+    "வெப்ப அலை தமிழ்நாடு"
 ]
 if custom_query:
     default_queries.append(custom_query)
