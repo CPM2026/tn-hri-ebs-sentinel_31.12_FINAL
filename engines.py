@@ -5,6 +5,8 @@ import requests
 import streamlit as st
 from bs4 import BeautifulSoup
 from districts_data import TN_38_DISTRICTS
+from keywords_config import ALL_KEYWORDS, HRI_KEYWORDS
+from media_sources import TN_MEDIA_FEEDS
 
 def compute_heat_index_c(temp_c: float, rh_pct: float) -> float:
     if temp_c < 27.0:
@@ -45,33 +47,27 @@ def fetch_weather_for_all_districts() -> List[Dict]:
                 tmax, tmin, rh = [36.5 + i * 0.4 for i in range(5)], [26.8] * 5, [75.0] * 5
             else:
                 tmax, tmin, rh = [38.8 + i * 0.5 for i in range(5)], [25.5] * 5, [46.0] * 5
-            fallback.append({
-                "daily": {
-                    "temperature_2m_max": tmax,
-                    "temperature_2m_min": tmin,
-                    "relative_humidity_2m_mean": rh
-                }
-            })
+            fallback.append({"daily": {"temperature_2m_max": tmax, "temperature_2m_min": tmin, "relative_humidity_2m_mean": rh}})
         return fallback
 
 @st.cache_data(ttl=1800)
 def scrape_tamil_news_rss() -> pd.DataFrame:
-    feeds = [
-        {"outlet": "Hindu Tamil Nadu", "url": "https://thehindu.com"},
-        {"outlet": "OneIndia Tamil", "url": "https://oneindia.com"},
-        {"outlet": "News18 Tamil", "url": "https://news18.com"}
-    ]
-    keywords = ["வெயில்", "வெப்ப அலை", "நீரிழப்பு", "மயக்கம்", "heatwave", "heat stroke", "sunstroke", "dehydration"]
     rows = []
-    for f in feeds:
+    for f in TN_MEDIA_FEEDS:
         try:
             parsed = feedparser.parse(f["url"])
-            for entry in parsed.entries[:25]:
+            for entry in parsed.entries[:30]:
                 title = BeautifulSoup(entry.get("title", ""), "html.parser").get_text(" ", strip=True)
                 summary = BeautifulSoup(entry.get("summary", ""), "html.parser").get_text(" ", strip=True)
-                matched = [k for k in keywords if k in f"{title} {summary}".lower()]
+                text_blob = f"{title} {summary}".lower()
+                matched = [k for k in ALL_KEYWORDS if k in text_blob]
                 if matched:
-                    rows.append({"Outlet": f["outlet"], "Headline": title, "Keywords": ", ".join(matched), "URL": entry.get("link", "")})
+                    cat = next((c for c, kws in HRI_KEYWORDS.items() if any(k in text_blob for k in kws)), "General")
+                    dist_hit = next((d["name"] for d in TN_38_DISTRICTS if d["name"].lower() in text_blob or d["name_ta"] in text_blob), "Statewide / Unspecified")
+                    rows.append({
+                        "Outlet": f["outlet"], "District": dist_hit, "Category": cat,
+                        "Headline": title, "Keywords": ", ".join(matched), "Article Link": entry.get("link", "")
+                    })
         except Exception:
             continue
     return pd.DataFrame(rows)
@@ -103,26 +99,19 @@ def build_district_dataframe(day_offset: int, stage: int, reports: List[Dict]) -
         total_cases = sum(r["cases"] for r in dist_reps)
         syndromic_score = min(100.0, total_cases * 4.0)
 
-        if stage == 1:
-            composite = round(0.65 * climate_score + 0.35 * media_score, 1)
-        else:
-            composite = round(0.45 * climate_score + 0.20 * media_score + 0.35 * syndromic_score, 1)
-
-        if composite >= 80.0:
-            tier, action = "RED", "Activate DEOC; 24/7 PHC cooling beds & ice packs; 12-3 PM outdoor work halt"
-        elif composite >= 60.0:
-            tier, action = "ORANGE", "Open public ORS/water kiosks; pre-position 108 ambulances; Tamil radio alerts"
-        elif composite >= 40.0:
-            tier, action = "YELLOW", "Monitor PHC outpatient fever/dehydration logs; check urban power/water supply"
-        else:
-            tier, action = "GREEN", "Routine seasonal surveillance"
-
+        composite = round(0.65 * climate_score + 0.35 * media_score, 1) if stage == 1 else round(0.45 * climate_score + 0.20 * media_score + 0.35 * syndromic_score, 1)
+        tier = "RED" if composite >= 80.0 else ("ORANGE" if composite >= 60.0 else ("YELLOW" if composite >= 40.0 else "GREEN"))
+        action = (
+            "Activate DEOC; 24/7 PHC cooling beds & ice packs; 12-3 PM outdoor work halt" if tier == "RED" else
+            "Open public ORS/water kiosks; pre-position 108 ambulances; Tamil radio alerts" if tier == "ORANGE" else
+            "Monitor PHC outpatient fever/dehydration logs; check urban power/water supply" if tier == "YELLOW" else
+            "Routine seasonal surveillance"
+        )
         records.append({
             "LGD": d["lgd"], "District": d["name"], "Tamil Name": d["name_ta"], "Zone": d["zone"],
             "Coastal": "Yes" if d["coastal"] else "No", "Lat": d["lat"], "Lon": d["lon"],
-            "Max Temp (C)": round(tmax, 1), "Min Night (C)": round(tmin, 1),
-            "Warm Night": "Yes" if warm_night else "No", "Humidity (%)": round(rh, 0),
-            "Heat Index (C)": hi_c, "Sentinel Cases": total_cases, "Composite Score": composite,
-            "Alert Tier": tier, "Recommended TN HAP Action": action
+            "Max Temp (C)": round(tmax, 1), "Min Night (C)": round(tmin, 1), "Warm Night": "Yes" if warm_night else "No",
+            "Humidity (%)": round(rh, 0), "Heat Index (C)": hi_c, "Sentinel Cases": total_cases,
+            "Composite Score": composite, "Alert Tier": tier, "Recommended TN HAP Action": action
         })
     return pd.DataFrame(records).sort_values(by="Composite Score", ascending=False).reset_index(drop=True)
