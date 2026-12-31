@@ -1,48 +1,44 @@
-# Tamil Nadu SAPCCHH (2022–27) & NCDC NPCCHH Heat-Related Illness Surveillance Keywords
-# Derived from Chapter 7 (Heat Related Illnesses) & Annexures 4–7 of TN SAPCCHH
+# Tamil Nadu SAPCCHH (2022–27) & NCDC NPCCHH Surveillance Keywords
+# Every article must match at least one CORE_HEAT_KEYWORDS term to prevent non-heat false positives.
 
 HRI_KEYWORDS = {
     "Severe Heatstroke & Danger Signs": [
-        "heatstroke", "heat stroke", "sunstroke", "altered sensorium", "disorientation",
-        "confusion", "heat coma", "heat seizure", "febrile seizure", "stopped sweating",
-        "hot dry skin", "39°c", "40°c", "104°f", "losing consciousness", "passing out",
-        "heat death", "heat-related death", "suspected heatstroke death",
-        "சூரிய வெப்பம்", "வெப்பத் தாக்கம்", "சுயநினைவு", "வலிப்பு", "வெப்ப உயிரிழப்பு"
+        "heatstroke", "heat stroke", "sunstroke", "altered sensorium", "heat coma",
+        "heat seizure", "febrile seizure", "stopped sweating", "hot dry skin",
+        "39°c", "40°c", "41°c", "42°c", "104°f", "105°f", "heat death", "heat-related death",
+        "சூரிய வெப்பம்", "வெப்பத் தாக்கம்", "சுயநினைவு", "வெப்ப உயிரிழப்பு"
     ],
     "Mild-to-Moderate HRI & Clinical Symptoms": [
-        "heat exhaustion", "heat syncope", "fainting", "heat cramps", "muscle spasms",
-        "heat rash", "prickly heat", "heat oedema", "heat tetany", "dehydration",
-        "dizziness", "clammy skin", "nausea", "vomiting", "throbbing headache",
-        "dark yellow urine", "sunken eyes", "refusal to feed", "acute kidney",
-        "மயக்கம்", "நீரிழப்பு", "வாந்தி", "தலைவலி", "தசைப்பிடிப்பு", "வியர்க்குரு", "சிறுநீரக"
+        "heat exhaustion", "heat syncope", "heat cramps", "heat rash", "prickly heat",
+        "heat oedema", "heat tetany", "dehydration", "dark yellow urine",
+        "மயக்கம்", "நீரிழப்பு", "தசைப்பிடிப்பு", "வியர்க்குரு"
     ],
     "Hospital Preparedness, Cooling & NPCCHH Response": [
         "heat illness ward", "heatstroke ward", "cool first", "rapid cooling",
-        "ice packs", "ice towels", "cold bath", "ors", "oral rehydration",
-        "electrolytes", "cold iv normal saline", "iv fluids", "108 ambulance",
-        "ihip", "npcchh", "nhris", "sapcchh", "dapcchh", "water cooler",
-        "உப்பு சர்க்கரை கரைசல்", "குளிர்விப்பு", "அவசர சிகிச்சை", "ஆம்புலன்ஸ்"
+        "oral rehydration", "cold iv normal saline", "ihip", "npcchh", "nhris", "sapcchh",
+        "உப்பு சர்க்கரை கரைசல்", "குளிர்விப்பு"
     ],
     "Vulnerable Groups, Workers & Cool Shelters": [
-        "mnregs", "outdoor workers", "construction workers", "street hawkers",
-        "traffic police", "auto drivers", "slum residents", "anganwadi", "buttermilk",
-        "11 am", "12 noon", "1 pm", "3 pm", "5 pm", "cooling shelter", "cool roof",
-        "albedo painting", "water kiosk", "mass gathering", "pilgrimage", "elderly",
-        "கூட்ட நெரிசல்", "திருவிழா", "தொழிலாளர்கள்", "முதியோர்", "கர்ப்பிணி", "குடிநீர் பந்தல்"
+        "cooling shelter", "cool roof", "albedo painting", "water kiosk", "buttermilk",
+        "outdoor workers", "mnregs", "street hawkers", "traffic police", "anganwadi",
+        "கூட்ட நெரிசல்", "தொழிலாளர்கள்", "முதியோர்", "கர்ப்பிணி", "குடிநீர் பந்தல்"
     ],
     "TN IMD Heatwave Alerts & Facility Power/Fire Risk": [
         "heatwave", "heat wave", "extreme heat", "scorching heat", "imd warning",
-        "37°c", "45°c", "47°c", "departure from normal", "urban heat island",
-        "hospital fire", "short-circuit", "electrical overload", "power cut", "water scarcity",
+        "37°c", "45°c", "47°c", "urban heat island", "hospital fire", "short-circuit",
         "வெப்ப அலை", "கடும் வெயில்", "அக்னி நட்சத்திரம்", "மின்கசிவு", "தீ விபத்து", "மின்வெட்டு", "தண்ணீர் பஞ்சம்"
     ]
 }
 
-NON_TN_BLACKLIST = (
-    "ohio", "oregon", "massillon", "salem township", "bombay hc",
-    "odisha", "customs appeal", "service tax", "heroin", "ganja",
-    "smuggling", "narcotics", "drug bust", "gold seizure", "methamphetamine"
-)
-
+# Mandatory anchor terms: an article MUST contain at least one of these to be saved
+CORE_HEAT_KEYWORDS = [
+    "heatwave", "heat wave", "heatstroke", "heat stroke", "sunstroke",
+    "heat exhaustion", "heat syncope", "heat cramps", "heat rash", "prickly heat",
+    "dehydration", "oral rehydration", "heat illness", "heat death", "scorching heat",
+    "extreme heat", "39°c", "40°c", "41°c", "42°c", "45°c", "104°f",
+    "cool roof", "cooling shelter", "water kiosk", "sapcchh", "npcchh",
+    "வெயில்", "வெப்ப அலை", "கடும் வெயில்", "அக்னி நட்சத்திரம்",
+    "வெப்பத் தாக்கம்", "சூரிய வெப்பம்", "நீரிழப்பு", "மயக்கம்", "குடிநீர் பந்தல்"
+]
 
 ALL_KEYWORDS = [kw for group in HRI_KEYWORDS.values() for kw in group]
