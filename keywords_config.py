@@ -38,4 +38,11 @@ HRI_KEYWORDS = {
     ]
 }
 
+NON_TN_BLACKLIST = (
+    "ohio", "oregon", "massillon", "salem township", "bombay hc",
+    "odisha", "customs appeal", "service tax", "heroin", "ganja",
+    "smuggling", "narcotics", "drug bust", "gold seizure", "methamphetamine"
+)
+
+
 ALL_KEYWORDS = [kw for group in HRI_KEYWORDS.values() for kw in group]
