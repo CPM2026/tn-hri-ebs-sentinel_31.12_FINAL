@@ -50,7 +50,6 @@ def _fetch_shard(feed: dict, fallback_start: str) -> list:
 
 def harvest_media_batch(start_date: str, end_date: str, existing_df: pd.DataFrame = None, progress_cb=None) -> pd.DataFrame:
     feeds = build_50k_harvest_feeds(start_date, end_date)
-    seen_titles = set(existing_df["Headline"].astype(str).str.lower().str.strip()) if (existing_df is not None and not existing_df.empty) else set()
     rows = existing_df.to_dict("records") if (existing_df is not None and not existing_df.empty) else []
 
     total = len(feeds)
@@ -60,12 +59,11 @@ def harvest_media_batch(start_date: str, end_date: str, existing_df: pd.DataFram
         for fut in as_completed(futures):
             done += 1
             if progress_cb and (done % 10 == 0 or done == total):
-                progress_cb(done / total, f"Scanned {done}/{total} shards — {len(rows):,} unique articles...")
+                progress_cb(done / total, f"Scanned {done}/{total} shards — {len(rows):,} total articles...")
             for title, pub_str, link, outlet in fut.result():
-                norm = title.lower().strip()
-                if not title or norm in seen_titles:
+                if not title:
                     continue
-                seen_titles.add(norm)
+                norm = title.lower().strip()
                 matched = [k for k in ALL_KEYWORDS if k in norm]
                 cat = next((c for c, kws in HRI_KEYWORDS.items() if any(k in norm for k in kws)), "Heatwave Alerts & Hospital Fire/Power Risk")
                 rows.append({
