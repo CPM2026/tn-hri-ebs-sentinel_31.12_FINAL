@@ -6,11 +6,31 @@ _EN = "&hl=en-IN&gl=IN&ceid=IN:en"
 _TA = "&hl=ta&gl=IN&ceid=IN:ta"
 _GDELT = "".join(["https://", "api.gdeltproject.", "org/api/v2/doc/doc?mode=artlist&format=json&maxrecords=250&query="])
 
-REGION_CLUSTERS = [
-    ("Statewide", "Tamil Nadu"),
-    ("North TN", "Chennai OR Vellore OR Tiruvallur OR Chengalpattu OR Kancheepuram OR Tiruvannamalai"),
-    ("South TN", "Madurai OR Tirunelveli OR Thoothukudi OR Virudhunagar OR Ramanathapuram OR Tenkasi"),
-    ("West & Central", "Coimbatore OR Salem OR Erode OR Tiruppur OR Tiruchirappalli OR Thanjavur")
+# 10 tight district clusters covering all 38 TN districts for maximum RSS yield
+DISTRICT_GROUPS = [
+    "Chennai OR Tiruvallur OR Chengalpattu OR Kancheepuram",
+    "Vellore OR Ranipet OR Tirupathur OR Tiruvannamalai",
+    "Viluppuram OR Kallakurichi OR Cuddalore OR Puducherry",
+    "Salem OR Namakkal OR Dharmapuri OR Krishnagiri",
+    "Coimbatore OR Tiruppur OR Erode OR Nilgiris",
+    "Tiruchirappalli OR Karur OR Ariyalur OR Perambalur",
+    "Thanjavur OR Tiruvarur OR Nagapattinam OR Mayiladuthurai",
+    "Madurai OR Dindigul OR Theni OR Sivaganga OR Pudukkottai",
+    "Virudhunagar OR Ramanathapuram OR Thoothukudi",
+    "Tirunelveli OR Tenkasi OR Kanniyakumari"
+]
+
+EN_THEMES = [
+    "heatwave OR heat wave OR scorching heat OR IMD",
+    "heatstroke OR heat stroke OR sunstroke OR heat death",
+    "dehydration OR ORS OR heat exhaustion OR fainting OR fever",
+    "water scarcity OR power cut OR school holiday OR workers heat"
+]
+
+TA_THEMES = [
+    "வெப்ப அலை OR கடும் வெயில் OR அக்னி நட்சத்திரம்",
+    "மயக்கம் OR நீரிழப்பு OR வெப்பத் தாக்கம் OR சூரிய வெப்பம்",
+    "குடிநீர் பஞ்சம் OR மின்வெட்டு OR மருத்துவமனை OR காய்ச்சல்"
 ]
 
 def generate_slices(start_str: str, end_str: str, step_days: int):
@@ -22,21 +42,21 @@ def generate_slices(start_str: str, end_str: str, step_days: int):
         cur = nxt + timedelta(days=1)
     return out
 
-def build_deep_harvest_feeds(start_date: str, end_date: str):
+def build_50k_harvest_feeds(start_date: str, end_date: str):
     feeds = []
-    # 1. Monthly (30-day) Regional & Vernacular RSS Shards (100 items/shard cap)
-    for s_dt, e_dt in generate_slices(start_date, end_date, step_days=30):
+    # 1. Bi-weekly (14-day) District-Clustered + Thematic RSS Shards
+    for s_dt, e_dt in generate_slices(start_date, end_date, step_days=14):
         df = f" after:{s_dt} before:{e_dt}"
-        for reg_name, reg_q in REGION_CLUSTERS:
-            feeds.append({"type": "rss", "outlet": f"RSS {reg_name} Heat (EN)", "url": _GN + quote(f"({reg_q}) (heatwave OR heatstroke OR sunstroke OR dehydration OR ORS){df}") + _EN})
-        feeds.append({"type": "rss", "outlet": "RSS தமிழ் வெப்ப அலை (TA)", "url": _GN + quote(f"தமிழ்நாடு (வெப்ப அலை OR கடும் வெயில் OR அக்னி நட்சத்திரம் OR வெப்பத் தாக்கம்){df}") + _TA})
-        feeds.append({"type": "rss", "outlet": "RSS தமிழ் மயக்கம்/நீரிழப்பு (TA)", "url": _GN + quote(f"தமிழ்நாடு (மயக்கம் OR நீரிழப்பு OR சூரிய வெப்பம் OR குடிநீர் பஞ்சம்){df}") + _TA})
+        for grp in DISTRICT_GROUPS:
+            feeds.append({"type": "rss", "outlet": "RSS District Heat (EN)", "url": _GN + quote(f"({grp}) (heat OR heatwave OR sunstroke OR dehydration){df}") + _EN})
+        for th in EN_THEMES:
+            feeds.append({"type": "rss", "outlet": "RSS TN Thematic (EN)", "url": _GN + quote(f"Tamil Nadu ({th}){df}") + _EN})
+        for ta in TA_THEMES:
+            feeds.append({"type": "rss", "outlet": "RSS தமிழ் செய்திகள் (TA)", "url": _GN + quote(f"தமிழ்நாடு ({ta}){df}") + _TA})
 
-    # 2. Quarterly (90-day) GDELT DOC 2.0 Shards (250 items/shard cap)
-    for s_dt, e_dt in generate_slices(start_date, end_date, step_days=90):
+    # 2. 15-day GDELT DOC 2.0 Shards (250 records/shard)
+    for s_dt, e_dt in generate_slices(start_date, end_date, step_days=15):
         gs, ge = s_dt.replace("-", "") + "000000", e_dt.replace("-", "") + "235959"
-        q1 = quote('("Tamil Nadu" OR Chennai OR Madurai OR Coimbatore OR Vellore) (heatwave OR heatstroke OR sunstroke OR dehydration)')
-        q2 = quote('("Tamil Nadu" OR Chennai OR Trichy OR Salem) (summer heat OR ORS OR heat exhaustion OR hospital fire)')
-        feeds.append({"type": "gdelt", "outlet": "GDELT TN Heat Archive", "url": f"{_GDELT}{q1}&startdatetime={gs}&enddatetime={ge}"})
-        feeds.append({"type": "gdelt", "outlet": "GDELT TN Health/Summer", "url": f"{_GDELT}{q2}&startdatetime={gs}&enddatetime={ge}"})
+        gq = quote('("Tamil Nadu" OR Chennai OR Madurai OR Coimbatore OR Vellore OR Trichy) (heat OR heatwave OR heatstroke OR sunstroke OR dehydration OR summer)')
+        feeds.append({"type": "gdelt", "outlet": "GDELT 15-Day Archive", "url": f"{_GDELT}{gq}&startdatetime={gs}&enddatetime={ge}"})
     return feeds
