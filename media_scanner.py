@@ -21,7 +21,9 @@ NON_TN_BLACKLIST = (
     "customs appeal", "service tax", "heroin", "ganja", "smuggling", "narcotics",
     "drug bust", "gold seizure", "livelaw", "& ors", "and ors", "versus state of",
     "horse carriage", "health insurance scheme", "snowfall", "aboard sharjah flight",
-    "v. state of", "vs state of", "petitioner", "respondent"
+    "v. state of", "vs state of", "petitioner", "respondent", "livelaw", "& ors", "and ors", 
+    "versus state of", "v. state of", "health insurance scheme", "horse carriage", "jailer 2", 
+    "continue in delhi"
 )
 
 _KW_PATTERNS = [
