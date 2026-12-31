@@ -46,7 +46,7 @@ def build_50k_harvest_feeds(start_date: str, end_date: str):
     for s_dt, e_dt in generate_slices(start_date, end_date, step_days=14):
         df = f" after:{s_dt} before:{e_dt}"
         for grp in DISTRICT_GROUPS:
-            feeds.append({"type": "rss", "outlet": "GN District Heat (EN)", "url": _GN + quote(f"({grp}) (heat OR heatwave OR sunstroke OR dehydration){df}") + _EN})
+            feeds.append({"type": "rss", "outlet": "GN District Heat (EN)", "url": _GN + quote(f'("Tamil Nadu" OR "TN") ({grp}) (heat OR heatwave OR sunstroke OR dehydration){df}') + _EN})
         for ta in TA_THEMES:
             feeds.append({"type": "rss", "outlet": "GN தமிழ் செய்திகள் (TA)", "url": _GN + quote(f"தமிழ்நாடு ({ta}){df}") + _TA})
 
