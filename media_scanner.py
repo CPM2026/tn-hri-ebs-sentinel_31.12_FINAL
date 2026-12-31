@@ -20,10 +20,9 @@ NON_TN_BLACKLIST = (
     "ohio", "oregon", "massillon", "salem township", "bombay hc", "odisha",
     "customs appeal", "service tax", "heroin", "ganja", "smuggling", "narcotics",
     "drug bust", "gold seizure", "livelaw", "& ors", "and ors", "versus state of",
-    "horse carriage", "health insurance scheme", "snowfall", "aboard sharjah flight",
-    "v. state of", "vs state of", "petitioner", "respondent", "livelaw", "& ors", "and ors", 
-    "versus state of", "v. state of", "health insurance scheme", "horse carriage", "jailer 2", 
-    "continue in delhi"
+    "v. state of", "vs state of", "petitioner", "respondent", "tangedco",
+    "shutdown in", "shutdown list", "பவர் கட்", "கரண்ட் கட்", "மின் தடை",
+    "physiotherapy day", "horse carriage", "health insurance scheme", "snowfall"
 )
 
 _KW_PATTERNS = [
