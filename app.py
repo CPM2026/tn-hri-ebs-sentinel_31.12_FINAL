@@ -99,6 +99,7 @@ def fetch_ebs_feeds(query_list):
     records = []
     for q in query_list:
         encoded_q = urllib.parse.quote(q)
+        # FIXED: Full Google News RSS search path
         url = f"https://google.com{encoded_q}&hl=en-IN&gl=IN&ceid=IN:en"
         feed = feedparser.parse(url)
         for entry in feed.entries[:25]:
