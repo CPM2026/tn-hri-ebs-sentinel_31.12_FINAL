@@ -86,7 +86,12 @@ else:
             st.info("No clinical alerts in this filter.")
     with c3:
         st.subheader("Top Mentioned Districts")
+                if not dc.empty:
+            st.bar_chart(dc)
+        else:
+            st.info("Statewide coverage")
         dc = df[df["District"] != "Tamil Nadu (Statewide)"]["District"].value_counts().head(12)
+        
 
     d1, d2 = st.columns(2)
     with d1:
