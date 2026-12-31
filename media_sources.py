@@ -30,7 +30,6 @@ TA_PUBLISHERS = [
     "vikatan.com", "puthiyathalaimurai.com", "https://news18.com", "https://oneindia.com"
 ]
 
-# Direct Live XML RSS Feeds (for recent/nightly runs)
 DIRECT_LIVE_RSS = [
     ("Direct: The Hindu TN", "https://thehindu.com"),
     ("Direct: The Hindu Chennai", "https://thehindu.com"),
