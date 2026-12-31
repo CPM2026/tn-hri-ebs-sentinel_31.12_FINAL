@@ -91,7 +91,6 @@ else:
             st.bar_chart(dc)
         else:
             st.info("Statewide coverage")
-    
     d1, d2 = st.columns(2)
     with d1:
         st.download_button(f"🚨 Download {len(clin_df):,} Clinical / HRI Alerts (CSV)", clin_df.to_csv(index=False).encode("utf-8"), "TN_HEAT_Clinical_HRI_Alerts.csv", "text/csv", type="primary", use_container_width=True)
