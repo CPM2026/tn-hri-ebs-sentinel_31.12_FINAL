@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from email.utils import parsedate_to_datetime
 import feedparser
 import pandas as pd
@@ -24,43 +25,59 @@ def detect_district(text_blob: str) -> str:
             return dist_name
     return "Tamil Nadu (Statewide)"
 
-@st.cache_data(ttl=900)
-def run_3yr_media_scan(start_date: str, end_date: str) -> pd.DataFrame:
+def _fetch_single_source(feed: dict, fallback_start: str) -> list:
     headers = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36"}
+    items = []
+    try:
+        resp = requests.get(feed["url"], headers=headers, timeout=14)
+        if feed["type"] == "gdelt":
+            for art in resp.json().get("articles", []):
+                title = art.get("title", "").strip()
+                seendate = art.get("seendate", "")
+                pub_str = f"{seendate[:4]}-{seendate[4:6]}-{seendate[6:8]}" if len(seendate) >= 8 else fallback_start
+                items.append((title, pub_str, art.get("url", ""), feed["outlet"]))
+        else:
+            parsed = feedparser.parse(resp.content)
+            for entry in parsed.entries:
+                title = BeautifulSoup(entry.get("title", ""), "html.parser").get_text(" ", strip=True)
+                try:
+                    pub_str = parsedate_to_datetime(entry.get("published", "")).strftime("%Y-%m-%d")
+                except Exception:
+                    pub_str = fallback_start
+                items.append((title, pub_str, entry.get("link", ""), feed["outlet"]))
+    except Exception:
+        pass
+    return items
+
+@st.cache_data(ttl=1800)
+def run_3yr_media_scan(start_date: str, end_date: str) -> pd.DataFrame:
     feeds = get_3yr_media_feeds(start_date, end_date)
     seen_titles = set()
     rows = []
 
-    for f in feeds:
-        try:
-            resp = requests.get(f["url"], headers=headers, timeout=15)
-            parsed = feedparser.parse(resp.content)
-            for entry in parsed.entries[:60]:
-                title = BeautifulSoup(entry.get("title", ""), "html.parser").get_text(" ", strip=True)
-                if not title or title in seen_titles:
+    with ThreadPoolExecutor(max_workers=10) as pool:
+        futures = [pool.submit(_fetch_single_source, f, start_date) for f in feeds]
+        for fut in as_completed(futures):
+            for title, pub_str, link, outlet in fut.result():
+                norm_title = title.lower().strip()
+                if not title or norm_title in seen_titles:
                     continue
-                seen_titles.add(title)
+                seen_titles.add(norm_title)
 
-                pub_raw = entry.get("published", "")
-                try:
-                    pub_dt = parsedate_to_datetime(pub_raw)
-                    pub_str, year_val = pub_dt.strftime("%Y-%m-%d"), pub_dt.year
-                except Exception:
-                    pub_str, year_val = start_date, int(start_date[:4])
-
-                text_blob = title.lower()
-                matched = [k for k in ALL_KEYWORDS if k in text_blob]
-                cat = next((c for c, kws in HRI_KEYWORDS.items() if any(k in text_blob for k in kws)), "Heatwave Alerts & Hospital Fire/Power Risk")
-                dist = detect_district(text_blob)
+                matched = [k for k in ALL_KEYWORDS if k in norm_title]
+                cat = next((c for c, kws in HRI_KEYWORDS.items() if any(k in norm_title for k in kws)), "Heatwave Alerts & Hospital Fire/Power Risk")
+                dist = detect_district(norm_title)
 
                 rows.append({
-                    "Published Date": pub_str, "Year": year_val, "District": dist,
-                    "Category": cat, "Feed Source": f["outlet"], "Headline": title,
+                    "Published Date": pub_str,
+                    "Year": int(pub_str[:4]) if pub_str[:4].isdigit() else int(start_date[:4]),
+                    "District": dist,
+                    "Category": cat,
+                    "Feed Source": outlet,
+                    "Headline": title,
                     "Matched Keywords": ", ".join(matched) if matched else "NCDC Targeted Query",
-                    "Article Link": entry.get("link", "")
+                    "Article Link": link
                 })
-        except Exception:
-            continue
 
     df = pd.DataFrame(rows)
     return df.sort_values(by="Published Date", ascending=False).reset_index(drop=True) if not df.empty else df
