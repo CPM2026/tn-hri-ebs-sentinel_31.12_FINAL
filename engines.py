@@ -25,7 +25,8 @@ def compute_heat_index_c(temp_c: float, rh_pct: float) -> float:
 def fetch_weather_for_all_districts() -> List[Dict]:
     lats = ",".join(str(d["lat"]) for d in TN_38_DISTRICTS)
     lons = ",".join(str(d["lon"]) for d in TN_38_DISTRICTS)
-    url = "https://open-meteo.com"
+    url = "https://" + "https://open-meteo.com"
+
     params = {
         "latitude": lats, "longitude": lons,
         "daily": ["temperature_2m_max", "temperature_2m_min", "relative_humidity_2m_mean"],
