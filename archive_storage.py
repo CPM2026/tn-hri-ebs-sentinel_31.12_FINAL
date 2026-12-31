@@ -36,9 +36,7 @@ def load_all_monthly_repo_csvs() -> pd.DataFrame:
     if not files:
         return pd.DataFrame()
     frames = [pd.read_csv(fp) for fp in files if fp.endswith(".csv")]
-    if not frames:
-        return pd.DataFrame()
-    return filter_verified_tn_rows(pd.concat(frames, ignore_index=True))
+    return filter_verified_tn_rows(pd.concat(frames, ignore_index=True)) if frames else pd.DataFrame()
 
 def merge_archives(base_df: pd.DataFrame, incoming_df: pd.DataFrame) -> pd.DataFrame:
     if base_df is None or base_df.empty:
@@ -53,11 +51,7 @@ def push_month_wise_to_github(df: pd.DataFrame, token: str, repo: str, branch: s
     if df.empty or not token or not repo:
         return 0
     clean_repo = repo.strip().strip("/")
-    headers = {
-        "Authorization": f"Bearer {token.strip()}",
-        "Accept": "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28"
-    }
+    headers = {"Authorization": f"Bearer {token.strip()}", "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
     df = filter_verified_tn_rows(df)
     df["_ym"] = df["Published Date"].astype(str).str.slice(0, 7)
     saved_months = 0
@@ -65,30 +59,53 @@ def push_month_wise_to_github(df: pd.DataFrame, token: str, repo: str, branch: s
     for ym, grp in df.groupby("_ym"):
         if len(ym) != 7 or not ym[:4].isdigit():
             continue
-        path = f"data/{ym}.csv"
-        api_url = f"{_GH_API}{clean_repo}/contents/{path}"
+        api_url = f"{_GH_API}{clean_repo}/contents/data/{ym}.csv"
         clean_grp = grp.drop(columns=["_ym"])
-
         try:
             sha = None
             get_resp = requests.get(api_url, headers=headers, params={"ref": branch}, timeout=12)
             if get_resp.status_code == 200:
                 info = get_resp.json()
                 sha = info.get("sha")
-                old_csv = base64.b64decode(info.get("content", "")).decode("utf-8")
-                old_df = pd.read_csv(io.StringIO(old_csv))
+                old_df = pd.read_csv(io.StringIO(base64.b64decode(info.get("content", "")).decode("utf-8")))
                 clean_grp = merge_archives(old_df, clean_grp)
-
             b64_content = base64.b64encode(clean_grp.to_csv(index=False).encode("utf-8")).decode("utf-8")
             payload = {"message": f"Auto-save clean TN HRI archive: {ym}", "content": b64_content, "branch": branch}
             if sha:
                 payload["sha"] = sha
-            put_resp = requests.put(api_url, headers=headers, json=payload, timeout=15)
-            if put_resp.status_code in (200, 201):
+            if requests.put(api_url, headers=headers, json=payload, timeout=15).status_code in (200, 201):
                 saved_months += 1
-        except Exception as e:
-            st.warning(f"Skipped GitHub commit for {ym}: {e}")
+        except Exception:
             continue
 
     st.cache_data.clear()
     return saved_months
+
+def scrub_and_overwrite_all_github_csvs(token: str, repo: str, branch: str = "main") -> tuple[int, int]:
+    """Fetches every `data/*.csv` from GitHub, scrubs noisy rows, and overwrites in place."""
+    if not token or not repo:
+        return 0, 0
+    clean_repo = repo.strip().strip("/")
+    headers = {"Authorization": f"Bearer {token.strip()}", "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
+    dir_resp = requests.get(f"{_GH_API}{clean_repo}/contents/data", headers=headers, params={"ref": branch}, timeout=12)
+    if dir_resp.status_code != 200:
+        return 0, 0
+
+    files_updated, total_kept = 0, 0
+    for item in dir_resp.json():
+        if not item.get("name", "").endswith(".csv"):
+            continue
+        file_resp = requests.get(item["url"], headers=headers, timeout=12)
+        if file_resp.status_code != 200:
+            continue
+        f_info = file_resp.json()
+        raw_df = pd.read_csv(io.StringIO(base64.b64decode(f_info.get("content", "")).decode("utf-8")))
+        clean_df = filter_verified_tn_rows(raw_df)
+        total_kept += len(clean_df)
+        b64_out = base64.b64encode(clean_df.to_csv(index=False).encode("utf-8")).decode("utf-8")
+        payload = {"message": f"chore(data): scrub & overwrite {item['name']}", "content": b64_out, "sha": f_info["sha"], "branch": branch}
+        if requests.put(f"{_GH_API}{clean_repo}/contents/{item['path']}", headers=headers, json=payload, timeout=15).status_code in (200, 201):
+            files_updated += 1
+
+    st.cache_data.clear()
+    return files_updated, total_kept
