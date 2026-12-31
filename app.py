@@ -3,7 +3,7 @@ import pandas as pd
 import feedparser
 import urllib.parse
 import re
-from datetime import datetime
+from datetime import datetime, date, timedelta
 import plotly.express as px
 
 # Safely import IMD overlay (works with zero API keys)
@@ -109,12 +109,12 @@ def score_signal(text):
     return score, priority, ", ".join(set(clin_hits + sev_hits))
 
 @st.cache_data(ttl=1800)
-def fetch_ebs_feeds(query_list):
+def fetch_ebs_feeds(query_list, start_date_str, end_date_str):
     records = []
-    # Build URL safely via urllib.parse.urlunparse so path & query never break
     for q in query_list:
+        dated_query = f"{q} after:{start_date_str} before:{end_date_str}"
         query_params = urllib.parse.urlencode({
-            "q": q,
+            "q": dated_query,
             "hl": "en-IN",
             "gl": "IN",
             "ceid": "IN:en"
@@ -128,16 +128,21 @@ def fetch_ebs_feeds(query_list):
             ""
         ))
         feed = feedparser.parse(url)
-        for entry in feed.entries[:25]:
+        for entry in feed.entries[:30]:
             title = entry.get("title", "")
             summary = re.sub("<[^<]+?>", "", entry.get("summary", ""))
+            pub_raw = entry.get("published", "")
+            pub_dt = pd.to_datetime(pub_raw, errors="coerce", utc=True)
+            pub_date_only = pub_dt.tz_convert("Asia/Kolkata").date() if pd.notnull(pub_dt) else None
+
             full_text = f"{title} {summary}"
             lgd_code, dist_name, lat, lon = map_lgd_entity(full_text, lgd_df)
             score, priority, matched_terms = score_signal(full_text)
 
             if score >= 2:
                 records.append({
-                    "Published": entry.get("published", ""),
+                    "Published_Date": pub_date_only,
+                    "Published": pub_raw,
                     "LGD_Code": lgd_code,
                     "District": dist_name,
                     "Priority": priority,
@@ -153,16 +158,39 @@ def fetch_ebs_feeds(query_list):
     if not records:
         return pd.DataFrame()
     df_out = pd.DataFrame(records).drop_duplicates(subset=["Headline"])
-    return df_out.sort_values(by="Signal_Score", ascending=False)
+    return df_out.sort_values(by=["Published_Date", "Signal_Score"], ascending=[False, False])
 
 # ---------------------------------------------------------
-# STREAMLIT UI & METEOROLOGICAL TRIANGULATION
+# STREAMLIT UI, CALENDAR FILTER & METEOROLOGICAL TRIANGULATION
 # ---------------------------------------------------------
 st.title("🌡️ Tamil Nadu Heat-Related Illness (HRI) EBS Scanner")
 st.caption("Aligned with WHO EIOS, EPIWATCH & NCDC Health Sentinel | Mapped to LGD State Code: 33")
 
 with st.sidebar:
     st.header("⚙️ EBS Scan Parameters")
+
+    # INTERACTIVE CALENDAR DATE RANGE PICKER
+    st.subheader("📅 Surveillance Date Window")
+    today = date.today()
+    default_start = today - timedelta(days=30)
+    date_selection = st.date_input(
+        "Select Start & End Date",
+        value=(default_start, today),
+        min_value=date(2020, 1, 1),
+        max_value=today
+    )
+
+    if isinstance(date_selection, tuple) and len(date_selection) == 2:
+        start_dt, end_dt = date_selection
+    elif isinstance(date_selection, tuple) and len(date_selection) == 1:
+        start_dt = end_dt = date_selection[0]
+    else:
+        start_dt = end_dt = date_selection
+
+    # Google News 'before:' is exclusive, so add +1 day to include end_dt
+    query_start_str = start_dt.strftime("%Y-%m-%d")
+    query_end_str = (end_dt + timedelta(days=1)).strftime("%Y-%m-%d")
+
     district_options = sorted(lgd_df["district_name"].dropna().unique().tolist())
     selected_districts = st.multiselect(
         "Filter by LGD District",
@@ -198,8 +226,8 @@ default_queries = [
 if custom_query:
     default_queries.append(custom_query)
 
-with st.spinner("Scanning open-source media feeds & cross-checking Tamil Nadu LGD / IMD alerts..."):
-    signals_df = fetch_ebs_feeds(default_queries)
+with st.spinner(f"Scanning open-source media ({start_dt} to {end_dt}) & cross-checking TN LGD / IMD alerts..."):
+    signals_df = fetch_ebs_feeds(default_queries, query_start_str, query_end_str)
 
 # Cross-tag with IMD GeoServer WFS if imd_overlay.py is present
 if HAS_IMD_MODULE:
@@ -237,12 +265,19 @@ if HAS_IMD_MODULE:
         pass
 
 if not signals_df.empty:
+    # Strict calendar filtering on parsed IST dates
+    signals_df = signals_df[
+        signals_df["Published_Date"].isna() |
+        ((signals_df["Published_Date"] >= start_dt) & (signals_df["Published_Date"] <= end_dt))
+    ]
+
     if selected_districts:
         pattern = "|".join(re.escape(d) for d in selected_districts)
         signals_df = signals_df[signals_df["District"].str.contains(pattern, case=False, na=False)]
     if priority_filter:
         signals_df = signals_df[signals_df["Priority"].isin(priority_filter)]
 
+if not signals_df.empty:
     # KPI METRICS
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Total HRI Signals", len(signals_df))
@@ -254,7 +289,18 @@ if not signals_df.empty:
         "Affected LGD Units",
         signals_df[signals_df["LGD_Code"].astype(str) != "33000"]["LGD_Code"].nunique()
     )
-    c4.metric("Last Scan (IST)", datetime.now().strftime("%H:%M:%S"))
+    c4.metric("Selected Window", f"{start_dt.strftime('%d %b')} – {end_dt.strftime('%d %b %Y')}")
+
+    # EPIDEMIOLOGICAL CURVE (DAILY SIGNAL TIMELINE)
+    st.subheader("📈 Daily HRI Media Signal Epi-Curve")
+    timeline_df = signals_df.dropna(subset=["Published_Date"]).groupby(["Published_Date", "Priority"]).size().reset_index(name="Signals")
+    if not timeline_df.empty:
+        fig_epi = px.bar(
+            timeline_df, x="Published_Date", y="Signals", color="Priority",
+            labels={"Published_Date": "Date (IST)", "Signals": "Media Signals"},
+            height=260
+        )
+        st.plotly_chart(fig_epi, use_container_width=True)
 
     # MAP & DISTRICT BREAKDOWN
     col_map, col_chart = st.columns([1.2, 1])
@@ -264,7 +310,7 @@ if not signals_df.empty:
         if not map_df.empty:
             fig_map = px.scatter_mapbox(
                 map_df, lat="lat", lon="lon", hover_name="District",
-                hover_data=["LGD_Code", "Headline", "Priority"],
+                hover_data=["LGD_Code", "Published_Date", "Headline", "Priority"],
                 color="Priority", zoom=5.8, height=380,
                 mapbox_style="carto-positron"
             )
@@ -280,10 +326,10 @@ if not signals_df.empty:
 
     # TRIAGE & IHIP EXPORT TABLE
     st.subheader("📋 Verified EBS Signal Line List (Ready for NPCCHH / IHIP Cross-Check)")
-    base_cols = ["LGD_Code", "District", "Priority", "Signal_Score", "Headline", "Matched_Keywords", "Source", "URL"]
+    base_cols = ["Published_Date", "LGD_Code", "District", "Priority", "Signal_Score", "Headline", "Matched_Keywords", "Source", "URL"]
     if "IMD_Alert_Tier" in signals_df.columns:
-        base_cols.insert(2, "IMD_Alert_Tier")
-        base_cols.insert(3, "IMD_Heat_Status")
+        base_cols.insert(3, "IMD_Alert_Tier")
+        base_cols.insert(4, "IMD_Heat_Status")
 
     st.dataframe(
         signals_df[base_cols],
@@ -295,8 +341,8 @@ if not signals_df.empty:
     st.download_button(
         label="⬇️ Export LGD-Mapped Line List (CSV for NCDC / SSU)",
         data=csv_export,
-        file_name=f"TN_HRI_EBS_LGD33_{datetime.now().strftime('%Y%m%d')}.csv",
+        file_name=f"TN_HRI_EBS_LGD33_{start_dt.strftime('%Y%m%d')}_to_{end_dt.strftime('%Y%m%d')}.csv",
         mime="text/csv"
     )
 else:
-    st.info("No matching HRI signals detected in the current feed window. Try adding a custom query or widening filters.")
+    st.info(f"No matching HRI signals detected between {start_dt} and {end_dt}. Try widening the calendar date range in the sidebar.")
