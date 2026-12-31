@@ -8,18 +8,20 @@ from districts_data import TN_38_DISTRICTS
 from keywords_config import ALL_KEYWORDS, HRI_KEYWORDS
 from media_sources import get_3yr_media_feeds
 
-@st.cache_data(ttl=1800)
+@st.cache_data(ttl=900)
 def run_3yr_media_scan(start_date: str, end_date: str) -> pd.DataFrame:
-    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
+    headers = {
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+    }
     feeds = get_3yr_media_feeds(start_date, end_date)
     seen_titles = set()
     rows = []
 
     for f in feeds:
         try:
-            resp = requests.get(f["url"], headers=headers, timeout=12)
+            resp = requests.get(f["url"], headers=headers, timeout=15)
             parsed = feedparser.parse(resp.content)
-            for entry in parsed.entries[:50]:
+            for entry in parsed.entries[:60]:
                 title = BeautifulSoup(entry.get("title", ""), "html.parser").get_text(" ", strip=True)
                 if not title or title in seen_titles:
                     continue
