@@ -1,17 +1,18 @@
 import base64
 import glob
 import io
+import os
 import pandas as pd
 import requests
 import streamlit as st
 from media_scanner import detect_district, is_tamil_nadu_relevant, match_keywords
 
 _GH_API = "".join(["https://", "api.github.", "com/repos/"])
+EXPECTED_COLS = ["Published Date", "Year", "District", "Category", "Feed Source", "Headline", "Matched Keywords", "Article Link"]
 
 def filter_verified_tn_rows(df: pd.DataFrame) -> pd.DataFrame:
-    """Purges unrelated non-TN or false-substring rows and refreshes Matched Keywords."""
     if df is None or df.empty or "Headline" not in df.columns:
-        return pd.DataFrame()
+        return pd.DataFrame(columns=EXPECTED_COLS)
     clean_rows = []
     for _, row in df.iterrows():
         norm = str(row["Headline"]).lower().strip()
@@ -25,17 +26,26 @@ def filter_verified_tn_rows(df: pd.DataFrame) -> pd.DataFrame:
         r_dict["District"] = detect_district(norm)
         clean_rows.append(r_dict)
 
+    if not clean_rows:
+        return pd.DataFrame(columns=EXPECTED_COLS)
     cleaned = pd.DataFrame(clean_rows)
-    if not cleaned.empty and "Published Date" in cleaned.columns:
+    if "Published Date" in cleaned.columns:
         cleaned = cleaned.sort_values(by="Published Date", ascending=False)
     return cleaned.reset_index(drop=True)
 
 @st.cache_data(ttl=600)
 def load_all_monthly_repo_csvs() -> pd.DataFrame:
     files = sorted(glob.glob("data/*.csv"))
-    if not files:
-        return pd.DataFrame()
-    frames = [pd.read_csv(fp) for fp in files if fp.endswith(".csv")]
+    frames = []
+    for fp in files:
+        if os.path.getsize(fp) == 0:
+            continue
+        try:
+            df_part = pd.read_csv(fp)
+            if not df_part.empty:
+                frames.append(df_part)
+        except Exception:
+            continue
     return filter_verified_tn_rows(pd.concat(frames, ignore_index=True)) if frames else pd.DataFrame()
 
 def merge_archives(base_df: pd.DataFrame, incoming_df: pd.DataFrame) -> pd.DataFrame:
@@ -67,8 +77,10 @@ def push_month_wise_to_github(df: pd.DataFrame, token: str, repo: str, branch: s
             if get_resp.status_code == 200:
                 info = get_resp.json()
                 sha = info.get("sha")
-                old_df = pd.read_csv(io.StringIO(base64.b64decode(info.get("content", "")).decode("utf-8")))
-                clean_grp = merge_archives(old_df, clean_grp)
+                raw_txt = base64.b64decode(info.get("content", "")).decode("utf-8").strip()
+                if raw_txt:
+                    old_df = pd.read_csv(io.StringIO(raw_txt))
+                    clean_grp = merge_archives(old_df, clean_grp)
             b64_content = base64.b64encode(clean_grp.to_csv(index=False).encode("utf-8")).decode("utf-8")
             payload = {"message": f"Auto-save clean TN HRI archive: {ym}", "content": b64_content, "branch": branch}
             if sha:
@@ -82,7 +94,6 @@ def push_month_wise_to_github(df: pd.DataFrame, token: str, repo: str, branch: s
     return saved_months
 
 def scrub_and_overwrite_all_github_csvs(token: str, repo: str, branch: str = "main") -> tuple[int, int]:
-    """Fetches every `data/*.csv` from GitHub, scrubs noisy rows, and overwrites in place."""
     if not token or not repo:
         return 0, 0
     clean_repo = repo.strip().strip("/")
@@ -99,7 +110,8 @@ def scrub_and_overwrite_all_github_csvs(token: str, repo: str, branch: str = "ma
         if file_resp.status_code != 200:
             continue
         f_info = file_resp.json()
-        raw_df = pd.read_csv(io.StringIO(base64.b64decode(f_info.get("content", "")).decode("utf-8")))
+        raw_txt = base64.b64decode(f_info.get("content", "")).decode("utf-8").strip()
+        raw_df = pd.read_csv(io.StringIO(raw_txt)) if raw_txt else pd.DataFrame(columns=EXPECTED_COLS)
         clean_df = filter_verified_tn_rows(raw_df)
         total_kept += len(clean_df)
         b64_out = base64.b64encode(clean_df.to_csv(index=False).encode("utf-8")).decode("utf-8")
