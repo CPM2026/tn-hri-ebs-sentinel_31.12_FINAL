@@ -87,7 +87,6 @@ else:
     with c3:
         st.subheader("Top Mentioned Districts")
         dc = df[df["District"] != "Tamil Nadu (Statewide)"]["District"].value_counts().head(12)
-        st.bar_chart(dc) if not dc.empty else st.info("Statewide coverage")
 
     d1, d2 = st.columns(2)
     with d1:
