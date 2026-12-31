@@ -34,10 +34,7 @@ with st.sidebar:
             st.session_state.sentinel_reports.append({"district": rep_dist, "media_score": min(100.0, 35.0 + rep_cases * 3.0), "cases": int(rep_cases), "source": rep_source, "note": f"{rep_cases} cases logged"})
             st.success(f"Logged {rep_cases} cases for {rep_dist}!")
 
-if selected_date >= today:
-    df = build_district_dataframe((selected_date - today).days, stage, st.session_state.sentinel_reports)
-else:
-    df = fetch_statewide_date_snapshot(selected_date.isoformat(), stage)
+df = build_district_dataframe((selected_date - today).days, stage, st.session_state.sentinel_reports) if selected_date >= today else fetch_statewide_date_snapshot(selected_date.isoformat(), stage)
 
 k1, k2, k3, k4, k5 = st.columns(5)
 k1.metric("Selected Date", selected_date.strftime("%d %b %Y"))
@@ -60,7 +57,7 @@ with col_map:
     else:
         for _, row in df.iterrows():
             folium.CircleMarker(location=[row["Lat"], row["Lon"]], radius=10, color="#fff", weight=1, fill=True, fill_color=TIER_COLORS[row["Alert Tier"]], fill_opacity=0.85, tooltip=f"{row['District']}: {row['Alert Tier']}").add_to(m)
-    st_folium(m, width=None, height=460, returned_objects=[])
+    st_folium(m, width=None, height=450, returned_objects=[])
 
 with col_info:
     st.subheader("District Action Inspector")
@@ -70,29 +67,30 @@ with col_info:
     st.write(f"**LGD:** `{r['LGD']}` | **Zone:** {r['Zone']} | **Heat Index:** `{r['Heat Index (C)']} C` | **Score:** `{r['Composite Score']}/100`")
     st.info(f"**TN HAP Action:** {r['Recommended TN HAP Action']}")
 
-tab1, tab2, tab3 = st.tabs(["📊 38 Districts Table", "📅 3-Year State & District History (2024–2026)", "📰 Live Tamil News RSS"])
+tab1, tab2, tab3 = st.tabs(["📊 38 Districts Table", "📅 3-Year State & District History", "📰 Media Scan & Outcome Charts"])
 with tab1:
     st.dataframe(df, use_container_width=True, hide_index=True)
     st.download_button("Download Date Snapshot (CSV)", df.to_csv(index=False).encode("utf-8"), f"TN_HEAT_{selected_date}.csv", "text/csv")
 
 with tab2:
-    st.subheader("3-Year Historical Heat Trend Analysis (2024–2026)")
-    scope = st.radio("Select Scope", ["Tamil Nadu State Average (Representative Hubs)", "Specific District (All 38 Districts)"], horizontal=True)
-    if scope.startswith("Tamil Nadu"):
-        target_d = {"name": "Tamil Nadu State Avg", "lat": 10.7905, "lon": 78.7047, "coastal": False}
-    else:
-        d_choice = st.selectbox("Choose District for 3-Year History", sorted([d["name"] for d in TN_38_DISTRICTS]))
-        target_d = [d for d in TN_38_DISTRICTS if d["name"] == d_choice][0]
+    scope = st.radio("Select Scope", ["Tamil Nadu State Average", "Specific District (All 38 Districts)"], horizontal=True)
+    target_d = {"name": "Tamil Nadu State Avg", "lat": 10.7905, "lon": 78.7047, "coastal": False} if scope.startswith("Tamil Nadu") else [d for d in TN_38_DISTRICTS if d["name"] == st.selectbox("Choose District", sorted([d["name"] for d in TN_38_DISTRICTS]))][0]
     hist_df = fetch_district_history_3yr(target_d["lat"], target_d["lon"], target_d["coastal"])
     yr_summary = hist_df.groupby("Year").agg(Peak_Temp_C=("Max Temp (C)", "max"), Peak_Heat_Index_C=("Heat Index (C)", "max"), Orange_Days=("Alert Tier", lambda x: (x == "ORANGE").sum()), Red_Days=("Alert Tier", lambda x: (x == "RED").sum())).reset_index()
-    st.write(f"**Annual Heat Burden Summary — {target_d['name']} (2024–2026):**")
     st.dataframe(yr_summary, use_container_width=True, hide_index=True)
     st.line_chart(hist_df.set_index("Date")[["Max Temp (C)", "Heat Index (C)"]])
 
 with tab3:
-    if st.button("Scan Live Tamil News Feeds"):
+    if st.button("Scan Live Tamil & English News Feeds"):
         news_df = scrape_tamil_news_rss()
         if not news_df.empty:
-            st.dataframe(news_df, use_container_width=True, hide_index=True)
+            c1, c2 = st.columns(2)
+            with c1:
+                st.markdown("**Signals by Health Category**")
+                st.bar_chart(news_df["Category"].value_counts())
+            with c2:
+                st.markdown("**Signals by Media Outlet**")
+                st.bar_chart(news_df["Outlet"].value_counts())
+            st.dataframe(news_df, use_container_width=True, hide_index=True, column_config={"Article Link": st.column_config.LinkColumn("Source Link", display_text="Open Article ↗")})
         else:
-            st.info("No acute heatstroke headlines in latest RSS items.")
+            st.info("No acute heatstroke headlines in latest RSS items (normal for December/winter season).")
