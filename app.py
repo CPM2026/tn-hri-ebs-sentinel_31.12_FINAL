@@ -335,6 +335,34 @@ with st.sidebar:
 with st.spinner(f"Querying 3-year GDELT media archive & live feeds ({start_dt} to {end_dt})..."):
     signals_df = fetch_ebs_archive_and_live(start_dt, end_dt, custom_query)
 
+if HAS_OPEN_METEO:
+    weather_df = fetch_open_meteo_tn(lgd_df, start_dt, end_dt)
+    if not weather_df.empty:
+        # Show top hottest TN districts in selected date window
+        peak_districts = (
+            weather_df.groupby(["district_lgd", "District_Name"])[["Max_Temp_C", "Heat_Index_C"]]
+            .max()
+            .reset_index()
+            .sort_values(by="Max_Temp_C", ascending=False)
+        )
+        hot_list = peak_districts[peak_districts["Max_Temp_C"] >= 40.0]
+        if not hot_list.empty:
+            st.warning(
+                f"**Open-Meteo Thermal Alert ({len(hot_list)} TN Districts reached ≥40°C in selected window):** " +
+                ", ".join(f"{r['District_Name']} ({r['Max_Temp_C']:.1f}°C / HI {r['Heat_Index_C']:.1f}°C)" for _, r in hot_list.head(8).iterrows())
+            )
+
+        # Merge exact date + district Max Temp & Heat Index onto each media signal
+        if not signals_df.empty:
+            signals_df["Parent_District_LGD"] = signals_df["LGD_Code"].astype(str).str.split("-").str[0].astype(int)
+            signals_df = pd.merge(
+                signals_df,
+                weather_df[["Published_Date", "district_lgd", "Max_Temp_C", "Heat_Index_C", "OpenMeteo_Tier"]],
+                left_on=["Published_Date", "Parent_District_LGD"],
+                right_on=["Published_Date", "district_lgd"],
+                how="left"
+            )
+
 # Cross-tag current signals with live IMD GeoServer WFS if imd_overlay.py is present
 if HAS_IMD_MODULE:
     try:
