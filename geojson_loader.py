@@ -4,7 +4,7 @@ import requests
 import streamlit as st
 
 TN_GEOJSON_URL = (
-    "https://" + "https://githubusercontent.com"
+    "https://githubusercontent.com"
     "master/STATES/TAMIL%20NADU/TAMIL%20NADU_DISTRICTS.geojson"
 )
 
