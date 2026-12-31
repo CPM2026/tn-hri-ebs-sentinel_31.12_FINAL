@@ -1,9 +1,9 @@
 from datetime import date
-import pandas as pd
 import streamlit as st
 from archive_storage import load_all_monthly_repo_csvs, push_month_wise_to_github, scrub_and_overwrite_all_github_csvs
 from districts_data import TN_38_DISTRICTS
 from media_scanner import harvest_media_batch
+from table_views import render_tabbed_media_tables
 
 st.set_page_config(page_title="TN-HEAT Media Harvester", page_icon="📰", layout="wide")
 st.title("📰 TN-HEAT WATCH | Multi-Year Tamil & English Media Harvester (2024–2026)")
@@ -107,11 +107,4 @@ else:
         else:
             st.info("Statewide coverage")
 
-    d1, d2 = st.columns(2)
-    with d1:
-        st.download_button(f"🚨 Download {len(clin_df):,} Clinical Alerts (CSV)", clin_df.to_csv(index=False).encode("utf-8"), f"TN_HEAT_Clinical_{start_dt}_to_{end_dt}.csv", "text/csv", type="primary", use_container_width=True)
-    with d2:
-        st.download_button(f"📥 Download Full {len(df):,}-Article Archive (CSV)", df.drop(columns=["Year-Month"], errors="ignore").to_csv(index=False).encode("utf-8"), f"TN_HEAT_Archive_{start_dt}_to_{end_dt}.csv", "text/csv", use_container_width=True)
-
-    st.subheader(f"📋 Clinical & Symptom Alerts Table ({len(clin_df):,} records)")
-    st.dataframe(clin_df, use_container_width=True, hide_index=True, column_config={"Article Link": st.column_config.LinkColumn("Source Link", display_text="Open Article ↗")})
+    render_tabbed_media_tables(df, clin_df, start_dt, end_dt)
