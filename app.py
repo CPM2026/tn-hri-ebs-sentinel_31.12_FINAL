@@ -1,6 +1,6 @@
 import pandas as pd
 import streamlit as st
-from archive_storage import load_all_monthly_repo_csvs, push_month_wise_to_github
+from archive_storage import load_all_monthly_repo_csvs, push_month_wise_to_github, scrub_and_overwrite_all_github_csvs
 from districts_data import TN_38_DISTRICTS
 from media_scanner import harvest_media_batch
 
@@ -18,8 +18,13 @@ with st.sidebar:
     st.header("☁️ GitHub Monthly Auto-Save")
     if gh_token and gh_repo:
         st.success(f"Connected: `{gh_repo}`")
+        if st.button("🧹 Scrub & Overwrite All GitHub CSVs", use_container_width=True):
+            with st.spinner("Scrubbing & overwriting all `data/*.csv` files on GitHub..."):
+                f_cnt, r_cnt = scrub_and_overwrite_all_github_csvs(gh_token, gh_repo)
+                st.session_state.archive_df = load_all_monthly_repo_csvs()
+            st.success(f"Cleaned {f_cnt} monthly CSVs ({r_cnt:,} verified TN rows kept)!")
     else:
-        st.info("GitHub Actions auto-saves `data/YYYY-MM.csv` nightly.")
+        st.info("Add `GITHUB_TOKEN` & `GITHUB_REPO` in Secrets to enable auto-save & scrub.")
 
     st.divider()
     st.header("🚀 Quick Quarter Harvester")
@@ -63,7 +68,7 @@ else:
     df["Year-Month"] = df["Published Date"].astype(str).str.slice(0, 7)
 
     k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Unique Articles Loaded", f"{len(df):,}")
+    k1.metric("Verified TN Articles", f"{len(df):,}")
     k2.metric("Districts Mentioned", df[df["District"] != "Tamil Nadu (Statewide)"]["District"].nunique())
     k3.metric("Clinical / HRI Alerts", f"{len(clin_df):,}")
     k4.metric("Months Stored", df["Year-Month"].nunique())
@@ -76,8 +81,7 @@ else:
         st.subheader("Clinical Alerts by Month (Stacked)")
         if not clin_df.empty:
             clin_df["Year-Month"] = clin_df["Published Date"].astype(str).str.slice(0, 7)
-            stacked_clin = clin_df.pivot_table(index="Year-Month", columns="Category", aggfunc="size", fill_value=0)
-            st.bar_chart(stacked_clin, stack=True)
+            st.bar_chart(clin_df.pivot_table(index="Year-Month", columns="Category", aggfunc="size", fill_value=0), stack=True)
         else:
             st.info("No clinical alerts in this filter.")
     with c3:
@@ -87,22 +91,9 @@ else:
 
     d1, d2 = st.columns(2)
     with d1:
-        st.download_button(
-            f"🚨 Download {len(clin_df):,} Clinical / HRI Alerts (CSV)",
-            clin_df.to_csv(index=False).encode("utf-8"),
-            "TN_HEAT_Clinical_HRI_Alerts.csv",
-            "text/csv",
-            type="primary",
-            use_container_width=True
-        )
+        st.download_button(f"🚨 Download {len(clin_df):,} Clinical / HRI Alerts (CSV)", clin_df.to_csv(index=False).encode("utf-8"), "TN_HEAT_Clinical_HRI_Alerts.csv", "text/csv", type="primary", use_container_width=True)
     with d2:
-        st.download_button(
-            f"📥 Download Full {len(df):,}-Article Archive (CSV)",
-            df.drop(columns=["Year-Month"], errors="ignore").to_csv(index=False).encode("utf-8"),
-            "TN_HEAT_Full_Media_Archive.csv",
-            "text/csv",
-            use_container_width=True
-        )
+        st.download_button(f"📥 Download Full {len(df):,}-Article Archive (CSV)", df.drop(columns=["Year-Month"], errors="ignore").to_csv(index=False).encode("utf-8"), "TN_HEAT_Full_Media_Archive.csv", "text/csv", use_container_width=True)
 
     st.subheader(f"📋 Clinical & Symptom Alerts Table ({len(clin_df):,} records)")
     st.dataframe(clin_df, use_container_width=True, hide_index=True, column_config={"Article Link": st.column_config.LinkColumn("Source Link", display_text="Open Article ↗")})
