@@ -48,15 +48,15 @@ def fetch_weather_for_all_districts() -> List[Dict]:
             fallback.append({"daily": {"temperature_2m_max": tmax, "temperature_2m_min": tmin, "relative_humidity_2m_mean": rh}})
         return fallback
 
-@st.cache_data(ttl=900)
+@st.cache_data(ttl=600)
 def scrape_tamil_news_rss() -> pd.DataFrame:
-    headers = {"User-Agent": "Mozilla/5.0 (compatible; TN-HEAT-WATCH/1.0)"}
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
     rows = []
     for f in TN_MEDIA_FEEDS:
         try:
             resp = requests.get(f["url"], headers=headers, timeout=10)
             parsed = feedparser.parse(resp.content)
-            for entry in parsed.entries[:30]:
+            for entry in parsed.entries[:25]:
                 title = BeautifulSoup(entry.get("title", ""), "html.parser").get_text(" ", strip=True)
                 summary = BeautifulSoup(entry.get("summary", ""), "html.parser").get_text(" ", strip=True)
                 text_blob = f"{title} {summary}".lower()
@@ -66,7 +66,7 @@ def scrape_tamil_news_rss() -> pd.DataFrame:
                     dist_hit = next((d["name"] for d in TN_38_DISTRICTS if d["name"].lower() in text_blob or d["name_ta"] in text_blob), "Tamil Nadu (Statewide)")
                     rows.append({
                         "Outlet": f["outlet"], "District": dist_hit, "Category": cat,
-                        "Headline": title, "Keywords": ", ".join(matched) if matched else "TN Heat Search",
+                        "Headline": title, "Keywords": ", ".join(matched) if matched else "TN Heat/Health Feed",
                         "Article Link": entry.get("link", "")
                     })
         except Exception:
