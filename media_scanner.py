@@ -18,7 +18,6 @@ CITY_ALIASES = {
 
 NON_TN_BLACKLIST = ("ohio", "oregon", "massillon", "salem township", "bombay hc", "odisha", "customs appeal", "service tax")
 
-# Pre-compile whole-word boundaries for short English words (like 'ors', 'imd')
 _KW_PATTERNS = [
     (kw, re.compile(rf"\b{re.escape(kw.lower())}\b") if kw.isascii() else None)
     for kw in ALL_KEYWORDS
@@ -56,7 +55,7 @@ def _fetch_shard(feed: dict, fallback_start: str) -> list:
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/125.0.0.0 Safari/537.36"}
     items = []
     try:
-        resp = requests.get(feed["url"], headers=headers, timeout=14)
+        resp = requests.get(feed["url"], headers=headers, timeout=8)
         if feed["type"] == "gdelt":
             for art in resp.json().get("articles", []):
                 title = art.get("title", "").strip()
@@ -81,11 +80,11 @@ def harvest_media_batch(start_date: str, end_date: str, existing_df: pd.DataFram
     rows = existing_df.to_dict("records") if (existing_df is not None and not existing_df.empty) else []
 
     total, done = len(feeds), 0
-    with ThreadPoolExecutor(max_workers=16) as pool:
+    with ThreadPoolExecutor(max_workers=32) as pool:
         futures = [pool.submit(_fetch_shard, f, start_date) for f in feeds]
         for fut in as_completed(futures):
             done += 1
-            if progress_cb and (done % 10 == 0 or done == total):
+            if progress_cb and (done % 15 == 0 or done == total):
                 progress_cb(done / total, f"Scanned {done}/{total} shards — {len(rows):,} verified TN articles...")
             for title, pub_str, link, outlet in fut.result():
                 if not title:
@@ -108,5 +107,8 @@ def harvest_media_batch(start_date: str, end_date: str, existing_df: pd.DataFram
                     "Article Link": link
                 })
 
+    if not rows:
+        return pd.DataFrame()
     df = pd.DataFrame(rows)
-    return df.sort_values(by="Published Date", ascending=False).reset_index(drop=True) if not df.empty else df
+    df = df.drop_duplicates(subset=["Headline", "Published Date"])
+    return df.sort_values(by="Published Date", ascending=False).reset_index(drop=True)
