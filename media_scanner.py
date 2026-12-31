@@ -3,11 +3,10 @@ from email.utils import parsedate_to_datetime
 import feedparser
 import pandas as pd
 import requests
-import streamlit as st
 from bs4 import BeautifulSoup
 from districts_data import TN_38_DISTRICTS
 from keywords_config import ALL_KEYWORDS, HRI_KEYWORDS
-from media_sources import get_3yr_media_feeds
+from media_sources import build_deep_harvest_feeds
 
 CITY_ALIASES = {
     "trichy": "Tiruchirappalli", "kovai": "Coimbatore", "nellai": "Tirunelveli",
@@ -25,16 +24,16 @@ def detect_district(text_blob: str) -> str:
             return dist_name
     return "Tamil Nadu (Statewide)"
 
-def _fetch_single_source(feed: dict, fallback_start: str) -> list:
-    headers = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36"}
+def _fetch_shard(feed: dict, fallback_start: str) -> list:
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/125.0.0.0 Safari/537.36"}
     items = []
     try:
         resp = requests.get(feed["url"], headers=headers, timeout=14)
         if feed["type"] == "gdelt":
             for art in resp.json().get("articles", []):
                 title = art.get("title", "").strip()
-                seendate = art.get("seendate", "")
-                pub_str = f"{seendate[:4]}-{seendate[4:6]}-{seendate[6:8]}" if len(seendate) >= 8 else fallback_start
+                sd = art.get("seendate", "")
+                pub_str = f"{sd[:4]}-{sd[4:6]}-{sd[6:8]}" if len(sd) >= 8 else fallback_start
                 items.append((title, pub_str, art.get("url", ""), feed["outlet"]))
         else:
             parsed = feedparser.parse(resp.content)
@@ -49,33 +48,34 @@ def _fetch_single_source(feed: dict, fallback_start: str) -> list:
         pass
     return items
 
-@st.cache_data(ttl=1800)
-def run_3yr_media_scan(start_date: str, end_date: str) -> pd.DataFrame:
-    feeds = get_3yr_media_feeds(start_date, end_date)
-    seen_titles = set()
-    rows = []
+def harvest_media_batch(start_date: str, end_date: str, existing_df: pd.DataFrame = None, progress_cb=None) -> pd.DataFrame:
+    feeds = build_deep_harvest_feeds(start_date, end_date)
+    seen_titles = set(existing_df["Headline"].str.lower().str.strip()) if (existing_df is not None and not existing_df.empty) else set()
+    rows = existing_df.to_dict("records") if (existing_df is not None and not existing_df.empty) else []
 
-    with ThreadPoolExecutor(max_workers=10) as pool:
-        futures = [pool.submit(_fetch_single_source, f, start_date) for f in feeds]
+    total = len(feeds)
+    done = 0
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        futures = [pool.submit(_fetch_shard, f, start_date) for f in feeds]
         for fut in as_completed(futures):
+            done += 1
+            if progress_cb and (done % 5 == 0 or done == total):
+                progress_cb(done / total, f"Scanned {done}/{total} shards — {len(rows):,} unique articles collected...")
             for title, pub_str, link, outlet in fut.result():
-                norm_title = title.lower().strip()
-                if not title or norm_title in seen_titles:
+                norm = title.lower().strip()
+                if not title or norm in seen_titles:
                     continue
-                seen_titles.add(norm_title)
-
-                matched = [k for k in ALL_KEYWORDS if k in norm_title]
-                cat = next((c for c, kws in HRI_KEYWORDS.items() if any(k in norm_title for k in kws)), "Heatwave Alerts & Hospital Fire/Power Risk")
-                dist = detect_district(norm_title)
-
+                seen_titles.add(norm)
+                matched = [k for k in ALL_KEYWORDS if k in norm]
+                cat = next((c for c, kws in HRI_KEYWORDS.items() if any(k in norm for k in kws)), "Heatwave Alerts & Hospital Fire/Power Risk")
                 rows.append({
                     "Published Date": pub_str,
                     "Year": int(pub_str[:4]) if pub_str[:4].isdigit() else int(start_date[:4]),
-                    "District": dist,
+                    "District": detect_district(norm),
                     "Category": cat,
                     "Feed Source": outlet,
                     "Headline": title,
-                    "Matched Keywords": ", ".join(matched) if matched else "NCDC Targeted Query",
+                    "Matched Keywords": ", ".join(matched) if matched else "NCDC Sharded Query",
                     "Article Link": link
                 })
 
