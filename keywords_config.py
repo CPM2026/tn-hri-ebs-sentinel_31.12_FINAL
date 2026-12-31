@@ -1,6 +1,3 @@
-# Tamil Nadu SAPCCHH & NCDC NPCCHH Strict Heat-Related Illness Keywords
-# Every article MUST match at least one CORE_HEAT_KEYWORDS term.
-
 HRI_KEYWORDS = {
     "Severe Heatstroke & Danger Signs": [
         "heatstroke", "heat stroke", "sunstroke", "altered sensorium", "heat coma",
@@ -39,14 +36,5 @@ CORE_HEAT_KEYWORDS = [
     "வெயில்", "வெப்ப அலை", "கடும் வெயில்", "அக்னி நட்சத்திரம்",
     "வெப்பத் தாக்கம்", "சூரிய வெப்பம்", "நீரிழப்பு", "மயக்கம்", "குடிநீர் பந்தல்"
 ]
-
-NON_TN_BLACKLIST = (
-    "ohio", "oregon", "massillon", "salem township", "bombay hc", "odisha",
-    "customs appeal", "service tax", "heroin", "ganja", "smuggling", "narcotics",
-    "drug bust", "gold seizure", "livelaw", "& ors", "and ors", "versus state of",
-    "horse carriage", "health insurance scheme", "snowfall", "aboard sharjah flight",
-    "v. state of", "vs state of", "petitioner", "respondent", "shutdown list",
-    "india weather update"
-)
 
 ALL_KEYWORDS = [kw for group in HRI_KEYWORDS.values() for kw in group]
