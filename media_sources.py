@@ -1,7 +1,16 @@
 # Tamil Nadu Regional & Vernacular Open-Source Media RSS Feeds
-# Add or update public news RSS endpoints here without touching core scraper logic
 
 TN_MEDIA_FEEDS = [
+    {
+        "outlet": "Google News - TN Heatwave (EN)",
+        "language": "English",
+        "url": "https://google.com"
+    },
+    {
+        "outlet": "Google News - TN வெப்ப அலை (TA)",
+        "language": "Tamil",
+        "url": "https://google.com"
+    },
     {
         "outlet": "The Hindu - Tamil Nadu",
         "language": "English",
@@ -16,10 +25,5 @@ TN_MEDIA_FEEDS = [
         "outlet": "News18 Tamil Nadu",
         "language": "Tamil",
         "url": "https://news18.com"
-    },
-    {
-        "outlet": "Dinamani / New Indian Express TN",
-        "language": "English",
-        "url": "https://newindianexpress.com"
     }
 ]
