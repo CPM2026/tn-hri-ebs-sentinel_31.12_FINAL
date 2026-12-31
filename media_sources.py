@@ -39,11 +39,11 @@ def generate_slices(start_str: str, end_str: str, step_days: int):
         out.append((cur.isoformat(), nxt.isoformat()))
         cur = nxt + timedelta(days=1)
     return out
-
 def build_50k_harvest_feeds(start_date: str, end_date: str):
     feeds = []
-    # 1. Bi-weekly District-Clustered + Tamil Vernacular RSS Shards
-    for s_dt, e_dt in generate_slices(start_date, end_date, step_days=14):
+    span_days = (date.fromisoformat(end_date) - date.fromisoformat(start_date)).days + 1
+    rss_step = 1 if span_days <= 35 else 14
+    for s_dt, e_dt in generate_slices(start_date, end_date, step_days=rss_step):
         df = f" after:{s_dt} before:{e_dt}"
         for grp in DISTRICT_GROUPS:
             feeds.append({"type": "rss", "outlet": "GN District Heat (EN)", "url": _GN + quote(f'("Tamil Nadu" OR "TN") ({grp}) (heat OR heatwave OR sunstroke OR dehydration){df}') + _EN})
