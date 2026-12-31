@@ -113,117 +113,139 @@ def score_signal(text):
 # ---------------------------------------------------------
 # HYBRID 3-YEAR ARCHIVE (GDELT DOC 2.0) + LIVE RSS FETCHER
 # ---------------------------------------------------------
-@st.cache_data(ttl=3600)
+@st.cache_data(ttl=3600, show_spinner=False)
 def fetch_ebs_archive_and_live(start_dt, end_dt, custom_q=""):
     records = []
+    api_errors = []
     headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
     }
 
-    # 1. GDELT DOC 2.0 API (Supports exact 3-year historical date ranges back to 2017)
+    # 1. GDELT DOC 2.0 API (Exact /api/v2/doc/doc path via urlunparse)
     gdelt_queries = [
-        '(heatstroke OR "heat stroke" OR sunstroke OR heatwave OR "heat wave") ("Tamil Nadu" OR Chennai OR Madurai OR Coimbatore OR Trichy OR Salem OR Vellore)',
-        '("heat exhaustion" OR hyperthermia OR dehydration) ("Tamil Nadu" OR Chennai) (death OR died OR hospitalized OR school OR worker)'
+        '(heatstroke OR "heat stroke" OR sunstroke OR heatwave OR "heat wave") ("Tamil Nadu" OR Chennai OR Madurai OR Coimbatore OR Trichy) sourcelang:english',
+        '("heat exhaustion" OR hyperthermia OR dehydration OR "scorching heat") ("Tamil Nadu" OR Chennai) sourcelang:english'
     ]
     if custom_q:
-        gdelt_queries.append(f'({custom_q}) ("Tamil Nadu" OR Chennai)')
+        gdelt_queries.append(f'({custom_q}) ("Tamil Nadu" OR Chennai) sourcelang:english')
 
     start_gdelt = start_dt.strftime("%Y%m%d000000")
     end_gdelt = end_dt.strftime("%Y%m%d235959")
 
     for gq in gdelt_queries:
-        params = {
+        query_str = urllib.parse.urlencode({
             "query": gq,
             "mode": "ArtList",
             "maxrecords": "250",
             "format": "json",
             "startdatetime": start_gdelt,
-            "enddatetime": end_gdelt,
-            "sourcelang": "english"
-        }
+            "enddatetime": end_gdelt
+        })
+        gdelt_url = urllib.parse.urlunparse((
+            "https",
+            "api.gdeltproject.org",
+            "/api/v2/doc/doc",
+            "",
+            query_str,
+            ""
+        ))
         try:
-            resp = requests.get(
-                "https://gdeltproject.org",
-                params=params,
-                headers=headers,
-                timeout=18
-            )
+            resp = requests.get(gdelt_url, headers=headers, timeout=20)
             if resp.status_code == 200:
-                articles = resp.json().get("articles", [])
-                for art in articles:
-                    title = art.get("title", "").strip()
-                    seendate = art.get("seendate", "")
-                    pub_dt = pd.to_datetime(seendate, format="%Y%m%dT%H%M%SZ", errors="coerce", utc=True)
-                    pub_date_only = pub_dt.tz_convert("Asia/Kolkata").date() if pd.notnull(pub_dt) else None
+                # GDELT returns plain text error message if query syntax is rejected
+                if resp.text.strip().startswith("{"):
+                    articles = resp.json().get("articles", [])
+                    for art in articles:
+                        title = art.get("title", "").strip()
+                        seendate = art.get("seendate", "")
+                        pub_dt = pd.to_datetime(seendate, format="%Y%m%dT%H%M%SZ", errors="coerce", utc=True)
+                        pub_date_only = pub_dt.tz_convert("Asia/Kolkata").date() if pd.notnull(pub_dt) else None
 
-                    lgd_code, dist_name, lat, lon = map_lgd_entity(title, lgd_df)
-                    score, priority, matched_terms = score_signal(title)
+                        lgd_code, dist_name, lat, lon = map_lgd_entity(title, lgd_df)
+                        score, priority, matched_terms = score_signal(title)
 
-                    if score >= 2 and title:
-                        records.append({
-                            "Published_Date": pub_date_only,
-                            "Year": pub_date_only.year if pub_date_only else None,
-                            "Month": pub_date_only.strftime("%Y-%m") if pub_date_only else "Unknown",
-                            "LGD_Code": lgd_code,
-                            "District": dist_name,
-                            "Priority": priority,
-                            "Signal_Score": score,
-                            "Headline": title,
-                            "Matched_Keywords": matched_terms,
-                            "Source": art.get("domain", "GDELT Media Archive"),
-                            "URL": art.get("url", ""),
-                            "lat": lat,
-                            "lon": lon
-                        })
-        except Exception:
-            pass
+                        if score >= 2 and title:
+                            records.append({
+                                "Published_Date": pub_date_only,
+                                "Year": pub_date_only.year if pub_date_only else None,
+                                "Month": pub_date_only.strftime("%Y-%m") if pub_date_only else "Unknown",
+                                "LGD_Code": lgd_code,
+                                "District": dist_name,
+                                "Priority": priority,
+                                "Signal_Score": score,
+                                "Headline": title,
+                                "Matched_Keywords": matched_terms,
+                                "Source": art.get("domain", "GDELT Archive"),
+                                "URL": art.get("url", ""),
+                                "lat": lat,
+                                "lon": lon
+                            })
+                else:
+                    api_errors.append(f"GDELT Query Notice: {resp.text[:120]}")
+            else:
+                api_errors.append(f"GDELT HTTP {resp.status_code}")
+        except Exception as e:
+            api_errors.append(f"GDELT Connection Error: {str(e)}")
 
-    # 2. LIVE GOOGLE NEWS RSS SUPPLEMENT (For recent 30-day & Tamil vernacular coverage)
-    if (date.today() - end_dt).days <= 45:
-        rss_queries = [
-            "heatstroke Tamil Nadu",
-            "heatwave Tamil Nadu",
-            "வெயில் தாக்கம் தமிழ்நாடு",
-            "வெப்ப அலை தமிழ்நாடு"
-        ]
-        if custom_q:
-            rss_queries.append(custom_q)
+    # 2. GOOGLE NEWS RSS SUPPLEMENT (Supports Tamil & English recent/seasonal indexing)
+    rss_queries = [
+        f"heatwave Tamil Nadu after:{start_dt.strftime('%Y-%m-%d')} before:{(end_dt + timedelta(days=1)).strftime('%Y-%m-%d')}",
+        f"heatstroke Tamil Nadu after:{start_dt.strftime('%Y-%m-%d')} before:{(end_dt + timedelta(days=1)).strftime('%Y-%m-%d')}",
+        f"வெயில் தாக்கம் தமிழ்நாடு after:{start_dt.strftime('%Y-%m-%d')} before:{(end_dt + timedelta(days=1)).strftime('%Y-%m-%d')}"
+    ]
+    if custom_q:
+        rss_queries.append(f"{custom_q} after:{start_dt.strftime('%Y-%m-%d')} before:{(end_dt + timedelta(days=1)).strftime('%Y-%m-%d')}")
 
-        for rq in rss_queries:
-            q_enc = urllib.parse.urlencode({"q": rq, "hl": "en-IN", "gl": "IN", "ceid": "IN:en"})
-            rss_url = f"https://google.com?{q_enc}"
-            try:
-                r_resp = requests.get(rss_url, headers=headers, timeout=10)
-                feed = feedparser.parse(r_resp.content)
-                for entry in feed.entries[:30]:
-                    title = entry.get("title", "").strip()
-                    pub_dt = pd.to_datetime(entry.get("published", ""), errors="coerce", utc=True)
-                    pub_date_only = pub_dt.tz_convert("Asia/Kolkata").date() if pd.notnull(pub_dt) else None
-                    if pub_date_only and (pub_date_only < start_dt or pub_date_only > end_dt):
-                        continue
-                    lgd_code, dist_name, lat, lon = map_lgd_entity(title, lgd_df)
-                    score, priority, matched_terms = score_signal(title)
-                    if score >= 2 and title:
-                        records.append({
-                            "Published_Date": pub_date_only,
-                            "Year": pub_date_only.year if pub_date_only else None,
-                            "Month": pub_date_only.strftime("%Y-%m") if pub_date_only else "Unknown",
-                            "LGD_Code": lgd_code,
-                            "District": dist_name,
-                            "Priority": priority,
-                            "Signal_Score": score,
-                            "Headline": title,
-                            "Matched_Keywords": matched_terms,
-                            "Source": entry.get("source", {}).get("title", "Google News RSS"),
-                            "URL": entry.get("link", ""),
-                            "lat": lat,
-                            "lon": lon
-                        })
-            except Exception:
-                pass
+    for rq in rss_queries:
+        rss_q_str = urllib.parse.urlencode({
+            "q": rq,
+            "hl": "en-IN",
+            "gl": "IN",
+            "ceid": "IN:en"
+        })
+        rss_url = urllib.parse.urlunparse((
+            "https",
+            "https://google.com",
+            "/rss/search",
+            "",
+            rss_q_str,
+            ""
+        ))
+        try:
+            r_resp = requests.get(rss_url, headers=headers, timeout=12)
+            feed = feedparser.parse(r_resp.content)
+            for entry in feed.entries[:40]:
+                title = entry.get("title", "").strip()
+                pub_dt = pd.to_datetime(entry.get("published", ""), errors="coerce", utc=True)
+                pub_date_only = pub_dt.tz_convert("Asia/Kolkata").date() if pd.notnull(pub_dt) else None
+                if pub_date_only and (pub_date_only < start_dt or pub_date_only > end_dt):
+                    continue
+                lgd_code, dist_name, lat, lon = map_lgd_entity(title, lgd_df)
+                score, priority, matched_terms = score_signal(title)
+                if score >= 2 and title:
+                    records.append({
+                        "Published_Date": pub_date_only,
+                        "Year": pub_date_only.year if pub_date_only else None,
+                        "Month": pub_date_only.strftime("%Y-%m") if pub_date_only else "Unknown",
+                        "LGD_Code": lgd_code,
+                        "District": dist_name,
+                        "Priority": priority,
+                        "Signal_Score": score,
+                        "Headline": title,
+                        "Matched_Keywords": matched_terms,
+                        "Source": entry.get("source", {}).get("title", "Google News"),
+                        "URL": entry.get("link", ""),
+                        "lat": lat,
+                        "lon": lon
+                    })
+        except Exception as e:
+            api_errors.append(f"RSS Error: {str(e)}")
 
     if not records:
+        if api_errors:
+            st.warning("Feed Diagnostics: " + " | ".join(set(api_errors)))
         return pd.DataFrame()
+
     df_out = pd.DataFrame(records).drop_duplicates(subset=["Headline"])
     return df_out.sort_values(by=["Published_Date", "Signal_Score"], ascending=[False, False])
 
