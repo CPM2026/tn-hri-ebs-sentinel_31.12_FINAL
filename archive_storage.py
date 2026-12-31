@@ -4,20 +4,29 @@ import io
 import pandas as pd
 import requests
 import streamlit as st
-from media_scanner import is_tamil_nadu_relevant, match_keywords
+from media_scanner import detect_district, is_tamil_nadu_relevant, match_keywords
 
 _GH_API = "".join(["https://", "api.github.", "com/repos/"])
 
 def filter_verified_tn_rows(df: pd.DataFrame) -> pd.DataFrame:
-    """Purges unrelated non-TN or false-substring rows from existing CSV archives."""
+    """Purges unrelated non-TN or false-substring rows and refreshes Matched Keywords."""
     if df is None or df.empty or "Headline" not in df.columns:
         return pd.DataFrame()
-    keep_mask = []
-    for h in df["Headline"].astype(str):
-        norm = h.lower().strip()
-        keep_mask.append(is_tamil_nadu_relevant(norm) and len(match_keywords(norm)) > 0)
-    cleaned = df[keep_mask].copy()
-    if "Published Date" in cleaned.columns and not cleaned.empty:
+    clean_rows = []
+    for _, row in df.iterrows():
+        norm = str(row["Headline"]).lower().strip()
+        if not is_tamil_nadu_relevant(norm):
+            continue
+        hits = match_keywords(norm)
+        if not hits:
+            continue
+        r_dict = row.to_dict()
+        r_dict["Matched Keywords"] = ", ".join(hits)
+        r_dict["District"] = detect_district(norm)
+        clean_rows.append(r_dict)
+
+    cleaned = pd.DataFrame(clean_rows)
+    if not cleaned.empty and "Published Date" in cleaned.columns:
         cleaned = cleaned.sort_values(by="Published Date", ascending=False)
     return cleaned.reset_index(drop=True)
 
