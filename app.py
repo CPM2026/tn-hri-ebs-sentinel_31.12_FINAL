@@ -14,6 +14,11 @@ try:
 except ImportError:
     HAS_IMD_MODULE = False
 
+try:
+    from open_meteo_overlay import fetch_open_meteo_tn
+    HAS_OPEN_METEO = True
+except ImportError:
+    HAS_OPEN_METEO = False
 # ---------------------------------------------------------
 # PAGE CONFIG
 # ---------------------------------------------------------
@@ -410,15 +415,21 @@ if not signals_df.empty:
         st.subheader("📍 LGD Geo-Tagged Signal Distribution")
         map_df = signals_df[signals_df["LGD_Code"].astype(str) != "33000"]
         if not map_df.empty:
-            fig_map = px.scatter_mapbox(
-                map_df, lat="lat", lon="lon", hover_name="District",
+            fig_map = px.scatter_map(
+                map_df,
+                lat="lat",
+                lon="lon",
+                hover_name="District",
                 hover_data=["LGD_Code", "Published_Date", "Headline", "Priority"],
-                color="Priority", zoom=5.8, height=380,
-                mapbox_style="carto-positron"
+                color="Priority",
+                zoom=5.8,
+                height=380,
+                map_style="carto-positron"
             )
             st.plotly_chart(fig_map, use_container_width=True)
         else:
             st.info("No district-specific coordinates matched in current filter.")
+
 
     with col_chart:
         st.subheader("📊 Top Affected LGD Units (3-Year Cumulative)")
