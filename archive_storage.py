@@ -29,6 +29,7 @@ def filter_verified_tn_rows(df: pd.DataFrame) -> pd.DataFrame:
     if not clean_rows:
         return pd.DataFrame(columns=EXPECTED_COLS)
     cleaned = pd.DataFrame(clean_rows)
+    cleaned = cleaned.drop_duplicates(subset=["Headline", "Published Date"])
     if "Published Date" in cleaned.columns:
         cleaned = cleaned.sort_values(by="Published Date", ascending=False)
     return cleaned.reset_index(drop=True)
