@@ -50,13 +50,33 @@ VULNERABLE_GROUPS = [
 # ---------------------------------------------------------
 def map_lgd_entity(text, lgd_table):
     text_lower = text.lower()
+    # Pass 1: Match specific Block Name / Tamil Block Alias
     for _, row in lgd_table.iterrows():
+        block_en = str(row.get("block_name", "")).strip().lower()
+        block_ta = str(row.get("aliases_ta", "")).split(",")[0].strip()
+        if (block_en and re.search(rf"\b{re.escape(block_en)}\b", text_lower)) or \
+           (block_ta and block_ta in text):
+            return (
+                f"{row['district_lgd']}-{row.get('block_lgd', '0000')}",
+                f"{row.get('block_name', '')} ({row['district_name']})",
+                row["lat"],
+                row["lon"]
+            )
+
+    # Pass 2: Fallback to District-level LGD match
+    for _, row in lgd_table.drop_duplicates(subset=["district_lgd"]).iterrows():
         en_terms = [x.strip().lower() for x in str(row["aliases_en"]).split(",")]
         ta_terms = [x.strip() for x in str(row["aliases_ta"]).split(",")]
         if any(re.search(rf"\b{re.escape(term)}\b", text_lower) for term in en_terms if term) or \
            any(term in text for term in ta_terms if term):
-            return row["district_lgd"], row["district_name"], row["lat"], row["lon"]
-    return 33000, "Tamil Nadu (State-Wide / Unspecified)", 11.1271, 78.6569
+            return (
+                str(row["district_lgd"]),
+                row["district_name"],
+                row["lat"],
+                row["lon"]
+            )
+
+    return "33000", "Tamil Nadu (State-Wide)", 11.1271, 78.6569
 
 def score_signal(text):
     text_lower = text.lower()
