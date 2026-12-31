@@ -1,10 +1,10 @@
-name: Backfill Full Year Daily Archive
+name: Backfill Full Year GDELT Bulk Archive
 
 on:
   workflow_dispatch:
     inputs:
       year:
-        description: "Select Year for Daily-Sliced Harvest (2024, 2025, or 2026)"
+        description: "Select Year for Fast Uncapped GDELT GKG Harvest (2024, 2025, or 2026)"
         required: true
         default: "2024"
         type: choice
@@ -19,7 +19,7 @@ permissions:
 jobs:
   backfill:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 25
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -37,5 +37,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@https://github.com"
 
-      - name: Run 365-Day Harvest for Selected Year
+      - name: Run Uncapped GDELT GKG Bulk Harvest
         run: python backfill_year.py ${{ github.event.inputs.year }}
