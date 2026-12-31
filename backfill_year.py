@@ -6,9 +6,8 @@ import sys
 import pandas as pd
 from media_scanner import harvest_media_batch
 
-
 def backfill_year_daily(year: int) -> None:
-    """Harvests every single day of `year` (1-day slices) and saves `data/YYYY-MM.csv`."""
+    """Harvests every single day of `year` (1-day slices) and pushes `data/YYYY-MM.csv`."""
     os.makedirs("data", exist_ok=True)
     for month in range(1, 13):
         last_day = calendar.monthrange(year, month)[1]
@@ -33,7 +32,9 @@ def backfill_year_daily(year: int) -> None:
             continue
 
         new_month_df = pd.concat(month_frames, ignore_index=True)
-        if os.path.exists(out_path):
+        subprocess.run(["git", "pull", "--rebase", "origin", "main"], check=False)
+
+        if os.path.exists(out_path) and os.path.getsize(out_path) > 0:
             old_df = pd.read_csv(out_path)
             combined = pd.concat([old_df, new_month_df], ignore_index=True)
         else:
@@ -45,8 +46,7 @@ def backfill_year_daily(year: int) -> None:
 
         subprocess.run(["git", "add", out_path], check=False)
         subprocess.run(["git", "commit", "-m", f"chore(data): daily harvest {ym}"], check=False)
-        subprocess.run(["git", "push"], check=False)
-
+        subprocess.run(["git", "push", "origin", "main"], check=False)
 
 if __name__ == "__main__":
     target_yr = int(sys.argv[1]) if len(sys.argv) > 1 else 2024
