@@ -6,7 +6,7 @@ import pandas as pd
 import requests
 from bs4 import BeautifulSoup
 from districts_data import TN_38_DISTRICTS
-from keywords_config import ALL_KEYWORDS, HRI_KEYWORDS
+from keywords_config import ALL_KEYWORDS, CORE_HEAT_KEYWORDS, HRI_KEYWORDS
 from media_sources import build_50k_harvest_feeds
 
 CITY_ALIASES = {
@@ -16,14 +16,28 @@ CITY_ALIASES = {
     "hosur": "Krishnagiri", "ambur": "Tirupathur", "neyveli": "Cuddalore"
 }
 
-NON_TN_BLACKLIST = ("ohio", "oregon", "massillon", "salem township", "bombay hc", "odisha", "customs appeal", "service tax")
+NON_TN_BLACKLIST = (
+    "ohio", "oregon", "massillon", "salem township", "bombay hc", "odisha",
+    "customs appeal", "service tax", "heroin", "ganja", "smuggling", "narcotics",
+    "drug bust", "gold seizure", "livelaw", "& ors", "and ors", "versus state of",
+    "horse carriage", "health insurance scheme"
+)
 
 _KW_PATTERNS = [
     (kw, re.compile(rf"\b{re.escape(kw.lower())}\b") if kw.isascii() else None)
     for kw in ALL_KEYWORDS
 ]
+_CORE_PATTERNS = [
+    (kw, re.compile(rf"\b{re.escape(kw.lower())}\b") if kw.isascii() else None)
+    for kw in CORE_HEAT_KEYWORDS
+]
+_ORS_UPPER_PAT = re.compile(r"\bORS\b")
 
-def match_keywords(text_blob: str) -> list:
+def match_keywords(text_blob: str, raw_title: str = "") -> list:
+    has_core = any((pat.search(text_blob) if pat else kw in text_blob) for kw, pat in _CORE_PATTERNS)
+    if not has_core and not _ORS_UPPER_PAT.search(raw_title):
+        return []
+
     hits = []
     for kw, pat in _KW_PATTERNS:
         if pat is not None:
@@ -31,6 +45,8 @@ def match_keywords(text_blob: str) -> list:
                 hits.append(kw)
         elif kw in text_blob:
             hits.append(kw)
+    if _ORS_UPPER_PAT.search(raw_title) and "ors" not in hits:
+        hits.append("ORS")
     return hits
 
 def is_tamil_nadu_relevant(text_blob: str) -> bool:
@@ -92,7 +108,7 @@ def harvest_media_batch(start_date: str, end_date: str, existing_df: pd.DataFram
                 norm = title.lower().strip()
                 if not is_tamil_nadu_relevant(norm):
                     continue
-                matched = match_keywords(norm)
+                matched = match_keywords(norm, raw_title=title)
                 if not matched:
                     continue
                 cat = next((c for c, kws in HRI_KEYWORDS.items() if any(k in matched for k in kws)), "Heatwave Alerts & Hospital Fire/Power Risk")
@@ -109,6 +125,5 @@ def harvest_media_batch(start_date: str, end_date: str, existing_df: pd.DataFram
 
     if not rows:
         return pd.DataFrame()
-    df = pd.DataFrame(rows)
-    df = df.drop_duplicates(subset=["Headline", "Published Date"])
+    df = pd.DataFrame(rows).drop_duplicates(subset=["Headline", "Published Date"])
     return df.sort_values(by="Published Date", ascending=False).reset_index(drop=True)
